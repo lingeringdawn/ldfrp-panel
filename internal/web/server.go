@@ -35,6 +35,8 @@ type Server struct {
 	attempts *store.LoginAttempts
 	// deployTokens 用于生成与核销节点部署令牌
 	deployTokens *store.DeployTokens
+	// pairCodes 用于设备绑定
+	pairCodes *store.PairCodes
 	// version 是程序版本，安装脚本按它决定下载哪个发布版本
 	version string
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
@@ -75,6 +77,7 @@ func New(
 		traffic:  store.NewTraffic(db),
 		attempts: store.NewLoginAttempts(db),
 		deployTokens: store.NewDeployTokens(db),
+		pairCodes:    store.NewPairCodes(db),
 		version:      version,
 		sessions: sessions,
 		view:     renderer,
@@ -122,6 +125,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.requireUser(s.home))
 	s.mux.HandleFunc("GET /profile", s.requireUser(s.profilePage))
 	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
+
+	// 设备
+	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
+	s.mux.HandleFunc("POST /devices/pair", s.requireUser(s.devicePairCreate))
+	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireUser(s.deviceDelete))
+	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireUser(s.deviceRevoke))
 
 	// 隧道
 	s.mux.HandleFunc("GET /tunnels", s.requireUser(s.tunnelsPage))

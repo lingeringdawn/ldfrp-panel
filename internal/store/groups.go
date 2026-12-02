@@ -26,6 +26,7 @@ type Group struct {
 // GroupQuota 是从组里取出的额度部分，注册与换组时用。
 type GroupQuota struct {
 	TunnelLimit    int
+	DeviceLimit    int
 	TrafficLimitMB int64
 	InboundKbps    int
 	OutboundKbps   int
@@ -101,6 +102,7 @@ func (r *Groups) Quota(ctx context.Context, name string) (GroupQuota, error) {
 
 	return GroupQuota{
 		TunnelLimit:    g.TunnelLimit,
+		DeviceLimit:    g.DeviceLimit,
 		TrafficLimitMB: g.TrafficLimitMB,
 		InboundKbps:    g.InboundKbps,
 		OutboundKbps:   g.OutboundKbps,
