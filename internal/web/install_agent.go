@@ -103,13 +103,25 @@ say "下载 $URL"
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 
-if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 --connect-timeout 15 "$URL" -o "$TMP" || die "下载失败"
-elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$TMP" "$URL" || die "下载失败"
-else
-    die "系统里没有 curl 也没有 wget"
-fi
+# 和节点脚本同样处理：国内直连 GitHub 常常慢到不可用，
+# 依次试几个公开镜像，拿到的还是同一个 Release 产物
+download() {
+    for u in "$URL" "https://ghfast.top/$URL" "https://gh-proxy.com/$URL"; do
+        printf '    尝试 %s\n' "$u"
+
+        if command -v curl >/dev/null 2>&1; then
+            curl -fL --retry 2 --connect-timeout 15 --max-time 180 -sS "$u" -o "$TMP" && return 0
+        elif command -v wget >/dev/null 2>&1; then
+            wget -q -T 15 -O "$TMP" "$u" && return 0
+        else
+            die "系统里没有 curl 也没有 wget"
+        fi
+    done
+
+    return 1
+}
+
+download || die "下载失败：官方源与镜像都不通，请检查网络"
 
 [ -s "$TMP" ] || die "下载到的文件是空的"
 chmod 0755 "$TMP"
