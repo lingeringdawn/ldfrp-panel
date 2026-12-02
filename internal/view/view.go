@@ -32,6 +32,15 @@ type Renderer struct {
 // 解析时把 base 和页面一起交给 template.Parse，两边共用同一个命名空间。
 func New() (*Renderer, error) {
 	funcs := template.FuncMap{
+		// add 与 slice 是模板里常用的小工具
+		"add": func(a, b int64) int64 { return a + b },
+		"slice": func(s string, i int) string {
+			if i >= len(s) {
+				return s
+			}
+
+			return s[i:]
+		},
 		"upper": strings.ToUpper,
 		// 把 UTC 时间戳转成本地时间显示
 		"localTime": func(v string) string {

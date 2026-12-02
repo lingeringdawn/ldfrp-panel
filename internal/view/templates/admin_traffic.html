@@ -1,0 +1,53 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">流量</h2>
+      <p class="hint" style="margin:2px 0 0">最近 14 天 · 由各节点心跳上报</p>
+    </div>
+    <div class="hint" style="font-size:13px;text-align:right">
+      <div>入 {{humanBytes .SiteIn}}</div>
+      <div>出 {{humanBytes .SiteOut}}</div>
+    </div>
+  </div>
+
+  {{if .Series}}
+  <div class="chart">
+    {{range .Series}}
+    <div class="bar" title="{{.Day}}  入 {{humanBytes .In}} / 出 {{humanBytes .Out}}">
+      <div class="bar-fill" style="height:{{if .Ratio}}{{.Ratio}}{{else}}2{{end}}%"></div>
+      <span class="bar-label">{{slice .Day 5}}</span>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">还没有流量数据。节点在线后每 30 秒会上报一次。</p>
+  {{end}}
+</section>
+
+<section class="card">
+  {{if .Rows}}
+  <h2 class="card-title">用户排行</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>用户</th><th>用户组</th><th>入</th><th>出</th><th>合计</th></tr>
+      </thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td>{{.Username}}</td>
+          <td><span class="pill">{{.Group}}</span></td>
+          <td>{{humanBytes .In}}</td>
+          <td>{{humanBytes .Out}}</td>
+          <td><strong>{{humanBytes (add .In .Out)}}</strong></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">还没有用户产生流量。</p>
+  {{end}}
+</section>
+{{end}}

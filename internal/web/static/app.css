@@ -335,3 +335,27 @@ pre.cmd {
   cursor: pointer;
 }
 pre.cmd:hover { border-color: var(--accent, #3b82f6); }
+
+/* 流量柱状图 */
+.chart {
+  display: flex; align-items: flex-end; gap: 6px;
+  height: 140px; padding: 8px 0 24px;
+  border-bottom: 1px solid var(--line, #e3e3e8);
+}
+.bar {
+  flex: 1; display: flex; flex-direction: column;
+  justify-content: flex-end; align-items: center;
+  height: 100%; position: relative; cursor: default;
+}
+.bar-fill {
+  width: 100%; min-height: 2px;
+  background: linear-gradient(180deg, var(--accent, #3b82f6), var(--accent-soft, #93c5fd));
+  border-radius: 3px 3px 0 0;
+  transition: opacity .15s;
+}
+.bar:hover .bar-fill { opacity: .75; }
+.bar-label {
+  position: absolute; bottom: -20px;
+  font-size: 10px; color: var(--muted, #8a8a93);
+  white-space: nowrap;
+}
