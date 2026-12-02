@@ -14,11 +14,17 @@
 
   {{if .PairCode}}
   <div class="card" style="border-color:var(--ok);margin:0 0 16px">
-    <h3 class="card-title" style="font-size:14px">配对码</h3>
-    <p class="hint" style="margin:4px 0 10px">
-      在客户端里填入这串码完成绑定。<strong>只显示这一次</strong>，10 分钟内有效。
+    <h3 class="card-title" style="font-size:14px">在这台机器上执行</h3>
+    <p class="hint" style="margin:4px 0 8px">
+      <strong>只显示这一次</strong>，10 分钟内有效。Windows 用下面的 PowerShell 版本。
     </p>
-    <pre class="cmd" data-copy="{{.PairCode}}" style="font-size:20px;letter-spacing:3px;text-align:center">{{.PairCode}}</pre>
+    <pre class="cmd" data-copy="{{.AgentCommand}}">{{.AgentCommand}}</pre>
+    <p class="hint" style="margin:10px 0 4px">Windows（PowerShell）：</p>
+    <pre class="cmd" data-copy="irm {{.PanelURL}}/install-agent.ps1 | iex">irm {{.PanelURL}}/install-agent.ps1 | iex</pre>
+    <p class="hint" style="margin:10px 0 0">
+      配对码 <code style="font-size:13px;letter-spacing:2px">{{.PairCode}}</code> ·
+      也可以手动运行 <code>ldfrpd --mode agent --panel-url={{.PanelURL}} --pair-code={{.PairCode}}</code>
+    </p>
   </div>
   {{end}}
 

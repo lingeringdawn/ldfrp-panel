@@ -79,6 +79,13 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		log.Info("配对成功", "device_id", resp.DeviceID, "frp_user", resp.FrpUser)
 	}
 
+	// 安装脚本用这个开关先验证配对码，验证通过才去装服务
+	if cfg.OncePair {
+		log.Info("配对完成，按 --once-pair 退出")
+
+		return nil
+	}
+
 	// 立刻心跳一次，把初始配置拿下来
 	if err := beat(ctx, client, stateStore, state, &rt, log); err != nil {
 		log.Warn("首次心跳失败", "err", err)

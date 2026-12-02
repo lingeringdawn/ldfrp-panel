@@ -166,6 +166,8 @@ func (s *Server) routes() {
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
+	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)
+	s.mux.HandleFunc("GET /install-agent.ps1", s.installAgentPS1)
 
 	// 健康检查，给 systemd / 负载均衡用
 	s.mux.HandleFunc("GET /healthz", s.healthz)

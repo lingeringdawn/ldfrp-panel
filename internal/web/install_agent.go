@@ -1,0 +1,226 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+)
+
+// 客户端安装脚本。
+//
+// 与节点不同，客户端跑在用户自己的电脑上，所以：
+//   - 不要求 root
+//   - 装到 ~/.local/bin
+//   - 用用户级服务（systemd --user / launchd），开机自动运行
+//
+// 二进制同样从发布源下载，控制台只负责把版本号和源填进脚本。
+
+// installAgent 输出客户端安装脚本。
+func (s *Server) installAgent(w http.ResponseWriter, r *http.Request) {
+	source := strings.TrimSpace(s.cfg.NodeSourceURL)
+	if source == "" {
+		source = defaultSourceURL
+	}
+
+	body := strings.ReplaceAll(agentInstallScript, "__VERSION__", s.version)
+	body = strings.ReplaceAll(body, "__SOURCE__", source)
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+
+	_, _ = w.Write([]byte(body))
+}
+
+const agentInstallScript = `#!/bin/sh
+# LDFRP 客户端安装脚本
+#
+# 用法：
+#   curl -fsSL https://<控制台>/install-agent.sh | sh -s -- --panel=<控制台> --pair-code=<配对码>
+#
+# 不需要 root，装到 ~/.local/bin，注册用户级服务开机自启。
+
+set -eu
+
+PANEL=""
+PAIR_CODE=""
+BIN_DIR="$HOME/.local/bin"
+
+VERSION="__VERSION__"
+SOURCE="__SOURCE__"
+
+usage() {
+    cat <<"EOF"
+用法: install-agent.sh --panel=<控制台> --pair-code=<配对码> [选项]
+
+选项:
+  --bin-dir=<目录>   安装目录，默认 ~/.local/bin
+
+配对码在面板的「设备」页点「绑定新设备」生成，10 分钟内有效。
+EOF
+    exit 1
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --panel=*)     PANEL="${arg#*=}" ;;
+        --pair-code=*) PAIR_CODE="${arg#*=}" ;;
+        --bin-dir=*)   BIN_DIR="${arg#*=}" ;;
+        -h|--help)     usage ;;
+        *)             echo "未知参数: $arg"; usage ;;
+    esac
+done
+
+[ -n "$PANEL" ] || usage
+[ -n "$PAIR_CODE" ] || usage
+
+PANEL="${PANEL%/}"
+
+say()  { printf '\033[32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m警告:\033[0m %s\n' "$*"; }
+die()  { printf '\033[31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# ---- 环境 ----
+
+case "$(uname -s)" in
+    Linux)  OS="linux" ;;
+    Darwin) OS="darwin" ;;
+    *) die "目前支持 Linux 与 macOS；Windows 请用 install-agent.ps1" ;;
+esac
+
+ARCH="$(uname -m)"
+case "$ARCH" in
+    x86_64|amd64)  ARCH="amd64" ;;
+    aarch64|arm64) ARCH="arm64" ;;
+    *) die "不支持的架构: $ARCH" ;;
+esac
+
+say "系统 $OS/$ARCH，版本 $VERSION"
+
+# ---- 下载 ----
+
+URL="$(printf '%s' "$SOURCE" | sed -e "s/{os}/$OS/g" -e "s/{arch}/$ARCH/g" -e "s/{version}/$VERSION/g")"
+say "下载 $URL"
+
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+
+if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 --connect-timeout 15 "$URL" -o "$TMP" || die "下载失败"
+elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$TMP" "$URL" || die "下载失败"
+else
+    die "系统里没有 curl 也没有 wget"
+fi
+
+[ -s "$TMP" ] || die "下载到的文件是空的"
+chmod 0755 "$TMP"
+
+# 架构不匹配在这里就暴露，而不是等服务起不来
+"$TMP" --version >/dev/null 2>&1 || die "下载的程序无法在本机运行（架构 $ARCH 可能不对）"
+
+mkdir -p "$BIN_DIR"
+mv "$TMP" "$BIN_DIR/ldfrpd"
+trap - EXIT
+
+say "已安装 $BIN_DIR/ldfrpd"
+
+case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *) warn "$BIN_DIR 不在 PATH 里，建议加进 ~/.profile 或 ~/.zshrc" ;;
+esac
+
+# ---- 先配对一次，确认能连上 ----
+
+say "正在配对…"
+if "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --pair-code "$PAIR_CODE" \
+        --data "$HOME/.ldfrp" --once-pair 2>&1 | tail -3; then
+    say "配对成功"
+else
+    die "配对失败，请确认配对码是否过期、控制台地址是否可达"
+fi
+
+# ---- 用户级服务 ----
+
+if [ "$OS" = "linux" ] && [ -d /run/systemd/system ]; then
+    say "注册 systemd 用户服务…"
+
+    mkdir -p "$HOME/.config/systemd/user"
+
+    cat > "$HOME/.config/systemd/user/ldfrpd-agent.service" <<EOF
+[Unit]
+Description=LDFRP Agent
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=$BIN_DIR/ldfrpd --mode agent --panel-url=$PANEL --data=%h/.ldfrp
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target
+EOF
+
+    systemctl --user daemon-reload
+    systemctl --user enable ldfrpd-agent >/dev/null 2>&1 || true
+    systemctl --user restart ldfrpd-agent
+
+    # 没登录时也让服务跑起来
+    loginctl enable-linger "$(id -un)" 2>/dev/null || \
+        warn "没能启用 linger，注销后服务会停止。可用 sudo loginctl enable-linger $(id -un) 修正"
+
+    sleep 2
+
+    if systemctl --user is-active --quiet ldfrpd-agent; then
+        say "服务已启动"
+        echo
+        echo "  查看状态  systemctl --user status ldfrpd-agent"
+        echo "  查看日志  journalctl --user -u ldfrpd-agent -f"
+    else
+        warn "服务启动失败："
+        journalctl --user -u ldfrpd-agent -n 15 --no-pager 2>/dev/null || true
+    fi
+
+elif [ "$OS" = "darwin" ]; then
+    say "注册 launchd 服务…"
+
+    PLIST="$HOME/Library/LaunchAgents/com.ldfrp.agent.plist"
+    mkdir -p "$(dirname "$PLIST")"
+
+    cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.ldfrp.agent</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>$BIN_DIR/ldfrpd</string>
+        <string>--mode</string><string>agent</string>
+        <string>--panel-url</string><string>$PANEL</string>
+        <string>--data</string><string>$HOME/.ldfrp</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>StandardOutPath</key><string>$HOME/.ldfrp/agent.log</string>
+    <key>StandardErrorPath</key><string>$HOME/.ldfrp/agent.err</string>
+</dict>
+</plist>
+EOF
+
+    launchctl unload "$PLIST" 2>/dev/null || true
+    launchctl load "$PLIST"
+
+    say "服务已加载"
+    echo
+    echo "  查看状态  launchctl list | grep ldfrp"
+    echo "  查看日志  tail -f $HOME/.ldfrp/agent.log"
+else
+    warn "没有可用的服务管理器，请手动后台运行："
+    echo
+    echo "  $BIN_DIR/ldfrpd --mode agent --panel-url=$PANEL --data $HOME/.ldfrp &"
+    echo
+fi
+
+echo
+say "完成。回到面板的「设备」页应该能看到这台机器在线。"
+`

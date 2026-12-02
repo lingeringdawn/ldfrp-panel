@@ -78,6 +78,12 @@ type Config struct {
 	// PairCode 是客户端首次配对用的码。
 	PairCode string
 
+	// OncePair 表示配对成功后立即退出。
+	//
+	// 安装脚本用它先验证配对码有效，再去注册服务——
+	// 避免装完服务才发现码过期了。
+	OncePair bool
+
 	// 部署阶段指定的端口。为 -1 表示没指定，用控制台默认值。
 	//
 	// 机器上已有 nginx 之类占用 80/443 时，装节点时就要能改，
@@ -187,6 +193,7 @@ func Load(args []string) (*Config, error) {
 		nodeToken  = fs.String("token", envOr("LDFRP_TOKEN", ""), "部署令牌（仅首次注册用）")
 		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
 		pairCode   = fs.String("pair-code", envOr("LDFRP_PAIR_CODE", ""), "客户端配对码")
+		oncePair   = fs.Bool("once-pair", false, "配对成功后立即退出")
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
@@ -233,6 +240,7 @@ func Load(args []string) (*Config, error) {
 
 		NodeStatus: *nodeStat,
 		PairCode:   strings.TrimSpace(*pairCode),
+		OncePair:   *oncePair,
 
 		BindPort:       *bindPort,
 		VhostHTTPPort:  *vhostHTTP,

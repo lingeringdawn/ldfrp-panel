@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,8 +44,18 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	d["Devices"] = rows
 	d["Count"] = len(list)
 	d["Limit"] = s.deviceLimit(r)
-	d["PairCode"] = popPairCode(w, r)
+	pairCode := popPairCode(w, r)
+	d["PairCode"] = pairCode
 	d["Token"] = user.FrpUser
+	d["PanelURL"] = s.publicURL(r)
+
+	if pairCode != "" {
+		base := s.publicURL(r)
+		d["AgentCommand"] = fmt.Sprintf(
+			"curl -fsSL %s/install-agent.sh | sh -s -- --panel=%s --pair-code=%s",
+			base, base, pairCode,
+		)
+	}
 
 	s.render(w, r, http.StatusOK, "devices", d)
 }
