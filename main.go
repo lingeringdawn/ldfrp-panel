@@ -160,7 +160,8 @@ func run() error {
 	}
 
 	// ---- 后台维护 ----
-	go housekeeping(ctx, logger, sessions, store.NewLoginAttempts(db), store.NewDeployTokens(db))
+	go housekeeping(ctx, logger, db, settings, sessions,
+		store.NewLoginAttempts(db), store.NewDeployTokens(db))
 
 	return srv.Start(ctx)
 }
@@ -229,6 +230,8 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 func housekeeping(
 	ctx context.Context,
 	log *slog.Logger,
+	db *store.DB,
+	settings *store.Settings,
 	sessions *auth.Manager,
 	attempts *store.LoginAttempts,
 	tokens *store.DeployTokens,
@@ -236,14 +239,14 @@ func housekeeping(
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 
-	runOnce(ctx, log, sessions, attempts, tokens)
+	runOnce(ctx, log, db, settings, sessions, attempts, tokens)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			runOnce(ctx, log, sessions, attempts, tokens)
+			runOnce(ctx, log, db, settings, sessions, attempts, tokens)
 		}
 	}
 }
@@ -251,10 +254,14 @@ func housekeeping(
 func runOnce(
 	ctx context.Context,
 	log *slog.Logger,
+	db *store.DB,
+	settings *store.Settings,
 	sessions *auth.Manager,
 	attempts *store.LoginAttempts,
 	tokens *store.DeployTokens,
 ) {
+	resetMonthlyTraffic(ctx, log, db, settings)
+
 	if n, err := sessions.Cleanup(ctx); err != nil {
 		log.Warn("清理过期会话失败", "err", err)
 	} else if n > 0 {
@@ -270,6 +277,31 @@ func runOnce(
 	if err := tokens.Cleanup(ctx); err != nil {
 		log.Warn("清理部署令牌失败", "err", err)
 	}
+}
+
+// resetMonthlyTraffic 在每个自然月第一次运行时清零当月已用。
+//
+// 超额的用户靠这个恢复：下发的配置里没有隧道，重置后下一次心跳
+// 就会重新拿到配置。
+func resetMonthlyTraffic(ctx context.Context, log *slog.Logger, db *store.DB, settings *store.Settings) {
+	month := time.Now().Format("2006-01")
+
+	if settings.Get("traffic.reset_month") == month {
+		return
+	}
+
+	n, err := store.NewUsers(db).ResetMonthlyTraffic(ctx)
+	if err != nil {
+		log.Warn("重置月流量失败", "err", err)
+
+		return
+	}
+
+	if err := settings.Set(ctx, "traffic.reset_month", month); err != nil {
+		log.Warn("记录重置月份失败", "err", err)
+	}
+
+	log.Info("已重置当月流量", "month", month, "users", n)
 }
 
 func logLevel() slog.Level {

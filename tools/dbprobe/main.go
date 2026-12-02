@@ -1,8 +1,9 @@
-// 一次性的数据库查看工具，仅开发时使用。
+// 开发用的数据库工具：查看内容或执行一条 SQL。
 package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 
@@ -10,12 +11,15 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Println("用法: dbprobe <db 路径>")
+	exec := flag.String("exec", "", "执行一条 SQL")
+	flag.Parse()
+
+	if flag.NArg() < 1 {
+		fmt.Println("用法: dbprobe [-exec SQL] <db 路径>")
 		return
 	}
 
-	db, err := store.Open(os.Args[1])
+	db, err := store.Open(flag.Arg(0))
 	if err != nil {
 		fmt.Println("打开失败:", err)
 		return
@@ -23,6 +27,19 @@ func main() {
 	defer db.Close()
 
 	ctx := context.Background()
+
+	if *exec != "" {
+		res, err := db.ExecContext(ctx, *exec)
+		if err != nil {
+			fmt.Println("执行失败:", err)
+			return
+		}
+
+		n, _ := res.RowsAffected()
+		fmt.Printf("影响行数: %d\n", n)
+
+		return
+	}
 
 	groups, err := store.NewGroups(db).List(ctx)
 	if err != nil {
@@ -44,6 +61,9 @@ func main() {
 
 	fmt.Println("用户:")
 	for _, u := range users {
-		fmt.Printf("  %-12s group=%-10s status=%s\n", u.Username, u.GroupName, u.Status)
+		fmt.Printf("  %-12s group=%-10s status=%-8s used=%d/%d MB\n",
+			u.Username, u.GroupName, u.Status, u.TrafficUsedMB, u.TrafficLimitMB)
 	}
+
+	_ = os.Stdout
 }

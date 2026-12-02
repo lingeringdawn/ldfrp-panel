@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -156,6 +157,10 @@ type agentHeartbeatResp struct {
 	ConfigVersion int           `json:"config_version"`
 	Node          *AgentNode    `json:"node,omitempty"`
 	Tunnels       []AgentTunnel `json:"tunnels,omitempty"`
+	// Disabled 为真时客户端应该停掉全部隧道
+	Disabled bool `json:"disabled,omitempty"`
+	// Reason 说明为什么被停用，客户端会写进日志
+	Reason string `json:"reason,omitempty"`
 }
 
 // handleAgentHeartbeat 处理客户端心跳。
@@ -201,6 +206,20 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 	if !user.Active() {
 		writeJSON(w, http.StatusForbidden, agentHeartbeatResp{Message: "账号已停用"})
+
+		return
+	}
+
+	// 流量超额时不再下发隧道：客户端拿到空配置会把 frpc 停掉，
+	// 隧道随之断开。比起只在前端标个红字，这才是真的约束。
+	if user.OverTraffic() {
+		writeJSON(w, http.StatusOK, agentHeartbeatResp{
+			OK:       true,
+			Disabled: true,
+			Reason:   fmt.Sprintf("本月流量已超额（%d / %d MB），下月自动恢复", user.TrafficUsedMB, user.TrafficLimitMB),
+			// 版本号跟着变，客户端才会真的重建
+			ConfigVersion: -1,
+		})
 
 		return
 	}

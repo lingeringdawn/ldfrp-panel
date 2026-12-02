@@ -54,11 +54,15 @@ type HeartbeatRequest struct {
 
 // HeartbeatResponse 带回节点与隧道配置。
 type HeartbeatResponse struct {
-	OK            bool   `json:"ok"`
-	Message       string `json:"message"`
-	ConfigVersion int    `json:"config_version"`
-	Node          *Node  `json:"node"`
+	OK            bool     `json:"ok"`
+	Message       string   `json:"message"`
+	ConfigVersion int      `json:"config_version"`
+	Node          *Node    `json:"node"`
 	Tunnels       []Tunnel `json:"tunnels"`
+
+	// Disabled 为真时停掉全部隧道（比如流量超额）
+	Disabled bool   `json:"disabled"`
+	Reason   string `json:"reason"`
 }
 
 // Pair 用配对码换取设备身份。

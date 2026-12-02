@@ -163,6 +163,26 @@ func beat(
 		return err
 	}
 
+	// 被控制台停用（流量超额、账号异常）：停掉全部隧道
+	if resp.Disabled {
+		if state.Spec != nil && len(state.Spec.Tunnels) > 0 {
+			log.Warn("隧道已被停用，正在断开", "reason", resp.Reason)
+		}
+
+		rt.stop()
+
+		// 本地配置也清空，避免重启后又按旧配置连上去
+		if state.Spec != nil {
+			state.Spec = &Spec{Version: resp.ConfigVersion}
+
+			if err := stateStore.Save(state); err != nil {
+				log.Warn("保存停用状态失败", "err", err)
+			}
+		}
+
+		return nil
+	}
+
 	// 版本没变就什么都不用做，省掉无谓的配置重建
 	if resp.ConfigVersion == current && state.Spec != nil {
 		return nil

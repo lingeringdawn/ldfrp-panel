@@ -122,6 +122,20 @@ func (r *Users) FindBySSOSub(ctx context.Context, sub string) (*User, error) {
 		`SELECT `+userColumns+` FROM users WHERE sso_sub = ?`, sub))
 }
 
+// ResetMonthlyTraffic 把所有用户的当月已用清零。
+//
+// 返回被重置的人数，便于日志核对。配额为不限的用户也会被清零——
+// 数字留着不归零没有意义，反而会让页面显示一个只涨不跌的值。
+func (r *Users) ResetMonthlyTraffic(ctx context.Context) (int64, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE users SET traffic_used_mb = 0, updated_at = ? WHERE traffic_used_mb > 0`, Now())
+	if err != nil {
+		return 0, err
+	}
+
+	return res.RowsAffected()
+}
+
 // List 返回全部用户，按 ID 倒序（新注册的在前）。
 //
 // 用户量可控，先全量返回；真需要分页时再加 limit/offset。

@@ -135,6 +135,15 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 超额后连新隧道都不让建：已有的会被心跳停掉，
+	// 再允许新建只会让人以为「超额了还能用」
+	if user.OverTraffic() {
+		fail(fmt.Sprintf("本月流量已超额（%d / %d MB），下月自动恢复",
+			user.TrafficUsedMB, user.TrafficLimitMB))
+
+		return
+	}
+
 	count, err := s.tunnels.CountByUser(ctx, user.ID)
 	if err != nil {
 		s.log.Error("统计隧道失败", "err", err)
