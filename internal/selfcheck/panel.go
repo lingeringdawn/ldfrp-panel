@@ -44,6 +44,11 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 	checkCert(r, o.Config)
 	checkTunnelDomain(r, o.Config)
 	checkNodes(ctx, r, o)
+	// 端口探测放在节点检查之后：先让用户知道节点在不在线，
+	// 再谈「在线但端口连不上」
+	if list, err := o.Nodes.List(ctx); err == nil {
+		checkNodePorts(ctx, r, list)
+	}
 	checkTunnelDNS(ctx, r, o)
 	checkChinaHTTP(r, o)
 

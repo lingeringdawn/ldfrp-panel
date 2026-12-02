@@ -1,4 +1,22 @@
 {{define "content"}}
+<section class="card" style="border-left:3px solid #d97706">
+  <h3 class="card-title" style="font-size:14px">每个节点都需要放行端口</h3>
+  <p class="hint" style="margin:4px 0 0">
+    这是部署时唯一需要你在<strong>云控制台</strong>动手的事，项目无法代做。没放行的表现是：
+    节点能上线、面板显示正常，但客户端连不上、隧道访问不了。
+  </p>
+  <p class="hint" style="margin:6px 0 0">
+    每台节点都要放行：<strong>frpc 接入端口</strong>（默认 7000）、
+    <strong>HTTP / HTTPS 入口</strong>（默认 80 / 443）、
+    <strong>隧道端口池</strong>（默认 30000-39999）。
+    内部 vhost 端口只监听 127.0.0.1，不用放行。
+  </p>
+  <p class="hint" style="margin:6px 0 0">
+    具体数字看下面每行的「接入 / 入口」两列。
+    自检页的「节点端口可达性」会从控制台实际探测一次，告诉你到底通没通。
+  </p>
+</section>
+
 <section class="card">
   <div class="card-head">
     <div>

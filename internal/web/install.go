@@ -75,6 +75,8 @@ SOURCE_OVERRIDE=""
 BIN_DIR="/usr/local/bin"
 PORTS=""
 BIND_PORT="7000"
+ENTRY_HTTP="80"
+ENTRY_HTTPS="443"
 
 # 由控制台在生成脚本时填入
 VERSION="__VERSION__"
@@ -109,8 +111,8 @@ for arg in "$@"; do
         --bind-port=*)        BIND_PORT="${arg#*=}"; PORTS="$PORTS --bind-port=${arg#*=}" ;;
         --vhost-http-port=*)  PORTS="$PORTS --vhost-http-port=${arg#*=}" ;;
         --vhost-https-port=*) PORTS="$PORTS --vhost-https-port=${arg#*=}" ;;
-        --entry-http-port=*)  PORTS="$PORTS --entry-http-port=${arg#*=}" ;;
-        --entry-https-port=*) PORTS="$PORTS --entry-https-port=${arg#*=}" ;;
+        --entry-http-port=*)  ENTRY_HTTP="${arg#*=}"; PORTS="$PORTS --entry-http-port=${arg#*=}" ;;
+        --entry-https-port=*) ENTRY_HTTPS="${arg#*=}"; PORTS="$PORTS --entry-https-port=${arg#*=}" ;;
         -h|--help)   usage ;;
         *)           echo "未知参数: $arg"; usage ;;
     esac
@@ -122,6 +124,37 @@ done
 PANEL="${PANEL%/}"
 
 say()  { printf '\033[32m==>\033[0m %s\n' "$*"; }
+
+# 需要用户去云控制台放行的端口。
+#
+# 这是整个部署里唯一「项目替你做不到」的事：云防火墙只有账号主人能改。
+# 所以必须在动手前就说清楚，而不是装完了让人猜为什么连不上。
+required_ports() {
+    ports=""
+
+    [ "$BIND_PORT" -gt 0 ] 2>/dev/null && ports="$ports $BIND_PORT"
+    [ "$ENTRY_HTTP" -gt 0 ] 2>/dev/null && ports="$ports $ENTRY_HTTP"
+    [ "$ENTRY_HTTPS" -gt 0 ] 2>/dev/null && ports="$ports $ENTRY_HTTPS"
+
+    echo "$ports" | sed "s/^ *//;s/  */、/g"
+}
+
+# 端口清单，只在真需要时展示（负数或 0 表示不启用）
+show_ports() {
+    echo
+    echo "  本节点会用到的端口："
+    echo "    $BIND_PORT        frpc 接入（必须公网可达）"
+
+    [ "$ENTRY_HTTP" -gt 0 ] 2>/dev/null && \
+        echo "    $ENTRY_HTTP        HTTP 入口（用户访问隧道）"
+
+    [ "$ENTRY_HTTPS" -gt 0 ] 2>/dev/null && \
+        echo "    $ENTRY_HTTPS       HTTPS 入口"
+
+    echo "    30000-39999  隧道端口池（TCP / UDP 隧道用）"
+    echo "    内部 vhost 端口只监听 127.0.0.1，不用放行"
+    echo
+}
 warn() { printf '\033[33m警告:\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
 
@@ -150,6 +183,13 @@ else
 fi
 
 say "系统 $OS/$ARCH，版本 $VERSION"
+
+# 先说清楚需要用户做什么：放行端口只有账号主人能改，
+# 项目替不了。放在动手前，装完才发现连不上最浪费时间。
+show_ports
+echo "  ⚠ 请先在云控制台 / 防火墙放行：$(required_ports)、30000-39999"
+echo "    没放行的后果：节点能上线、面板显示正常，但客户端连不上、隧道访问不了。"
+echo
 
 # ---- 下载 ----
 
@@ -259,10 +299,13 @@ echo
 say "完成。回到控制台的「节点」页，30 秒内应该能看到它上线。"
 echo
 
-# 提示要放行的端口，避免装完连不上还以为是服务的问题
-echo "  请确认防火墙 / 安全组已放行："
-printf '    %s  frpc 接入\n' "${BIND_PORT:-7000}"
-echo "    用户隧道端口范围     （控制台节点页可改）"
+# 结尾再强调一次：这是唯一需要用户去云控制台做的事
+echo "  还需要你确认一件事（项目无法代做）："
+echo "    在云控制台 / 防火墙放行入站：$(required_ports)、30000-39999"
+echo
+echo "  验证办法（在另一台机器上）："
+echo "    curl -v telnet://<本机公网IP>:$BIND_PORT"
+echo "    能连上说明放行成功；一直卡住说明被防火墙挡了。"
 echo
 `
 
