@@ -159,6 +159,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/node/register", s.handleNodeRegister)
 	s.mux.HandleFunc("POST /api/node/heartbeat", s.handleNodeHeartbeat)
 
+	// 客户端协议：设备主动连控制台，同样不走会话认证
+	s.mux.HandleFunc("POST /api/agent/pair", s.handleAgentPair)
+	s.mux.HandleFunc("POST /api/agent/heartbeat", s.handleAgentHeartbeat)
+
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)

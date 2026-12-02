@@ -1,0 +1,156 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Client 是客户端与控制台之间的 HTTP 客户端。
+type Client struct {
+	baseURL string
+	version string
+
+	http *http.Client
+}
+
+// NewClient 创建客户端。
+func NewClient(baseURL, version string) *Client {
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		version: version,
+		http:    &http.Client{Timeout: 20 * time.Second},
+	}
+}
+
+// PairRequest 是配对请求体。
+type PairRequest struct {
+	Code     string `json:"code"`
+	Machine  string `json:"machine_id"`
+	Platform string `json:"platform"`
+	Name     string `json:"name"`
+}
+
+// PairResponse 是配对结果。
+type PairResponse struct {
+	OK       bool   `json:"ok"`
+	Message  string `json:"message"`
+	DeviceID int64  `json:"device_id"`
+	Token    string `json:"token"`
+	FrpUser  string `json:"frp_user"`
+}
+
+// HeartbeatRequest 是心跳请求体。
+type HeartbeatRequest struct {
+	Version       string `json:"version"`
+	Platform      string `json:"platform"`
+	ConfigVersion int    `json:"config_version"`
+}
+
+// HeartbeatResponse 带回节点与隧道配置。
+type HeartbeatResponse struct {
+	OK            bool   `json:"ok"`
+	Message       string `json:"message"`
+	ConfigVersion int    `json:"config_version"`
+	Node          *Node  `json:"node"`
+	Tunnels       []Tunnel `json:"tunnels"`
+}
+
+// Pair 用配对码换取设备身份。
+func (c *Client) Pair(ctx context.Context, code, machine, platform, name string) (*PairResponse, error) {
+	body, err := json.Marshal(PairRequest{
+		Code:     code,
+		Machine:  machine,
+		Platform: platform,
+		Name:     name,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.baseURL+"/api/agent/pair", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	var out PairResponse
+
+	if err := c.do(req, &out); err != nil {
+		return nil, err
+	}
+
+	if !out.OK {
+		msg := out.Message
+		if msg == "" {
+			msg = "配对失败"
+		}
+
+		return nil, fmt.Errorf("%s", msg)
+	}
+
+	return &out, nil
+}
+
+// Heartbeat 上报状态并领取配置。
+func (c *Client) Heartbeat(ctx context.Context, token string, in HeartbeatRequest) (*HeartbeatResponse, error) {
+	in.Version = c.version
+
+	body, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.baseURL+"/api/agent/heartbeat", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	var out HeartbeatResponse
+
+	if err := c.do(req, &out); err != nil {
+		return nil, err
+	}
+
+	if !out.OK {
+		msg := out.Message
+		if msg == "" {
+			msg = "心跳被拒绝"
+		}
+
+		return nil, fmt.Errorf("%s", msg)
+	}
+
+	return &out, nil
+}
+
+// do 执行请求并解析 JSON。
+func (c *Client) do(req *http.Request, out any) error {
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("连接控制台失败：%w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("控制台返回了非 JSON 响应（HTTP %d）", resp.StatusCode)
+	}
+
+	return nil
+}

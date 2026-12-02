@@ -179,6 +179,24 @@ func (r *Devices) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
+// IssueToken 给已有设备重新签发一个令牌。
+//
+// 用在「同一台机器重新配对」的场景：保留原记录、换新令牌，
+// 旧令牌随之失效，避免设备表里堆一堆重复条目。
+func (r *Devices) IssueToken(ctx context.Context, id int64) (string, error) {
+	token := "ldf_" + randomHex(24)
+
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE devices SET token_hash = ?, revoked_at = NULL, last_seen_at = ?
+		WHERE id = ?
+	`, HashToken(token), Now(), id)
+	if err != nil {
+		return "", err
+	}
+
+	return token, nil
+}
+
 // CountByUser 返回该用户当前有效设备数。
 func (r *Devices) CountByUser(ctx context.Context, userID int64) (int, error) {
 	var n int

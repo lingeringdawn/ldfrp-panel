@@ -1,0 +1,190 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/config"
+)
+
+// HeartbeatInterval 是心跳间隔。
+//
+// 比节点短一些：用户改了端口或增删隧道时，希望尽快生效。
+const HeartbeatInterval = 20 * time.Second
+
+// Run 以客户端模式运行。
+//
+// 生命周期：
+//  1. 没有身份时用配对码换取设备令牌
+//  2. 用上次的配置先把 frpc 拉起来（控制台不在线也能工作）
+//  3. 每 20 秒心跳，配置变化时重建 frpc
+func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logger) error {
+	if cfg.PanelURL == "" {
+		return errors.New("客户端模式需要 --panel-url 指定控制台地址")
+	}
+
+	stateStore := NewStateStore(cfg.AgentStateFile())
+
+	state, err := stateStore.Load()
+	if err != nil {
+		log.Warn("读取客户端状态失败，将重新配对", "err", err)
+
+		state = &State{}
+	}
+
+	if state.MachineID == "" {
+		state.MachineID = MachineID(cfg.DataDir)
+	}
+
+	var rt runner
+
+	defer rt.stop()
+
+	// 先用上次的配置拉起来，不必等控制台
+	if state.Spec != nil {
+		if err := rt.apply(ctx, state.Spec, state.FrpUser, log); err != nil {
+			log.Warn("用上次的配置启动 frpc 失败", "err", err)
+		} else {
+			log.Info("已按上次的配置恢复", "proxies", len(state.Spec.Tunnels))
+		}
+	}
+
+	client := NewClient(cfg.PanelURL, version)
+
+	// 首次运行：用配对码换身份
+	if !state.Paired() {
+		if cfg.PairCode == "" {
+			return errors.New("尚未配对：请用 --pair-code 指定面板生成的配对码")
+		}
+
+		host, _ := os.Hostname()
+
+		resp, err := client.Pair(ctx, cfg.PairCode, state.MachineID, Platform(), host)
+		if err != nil {
+			return fmt.Errorf("配对失败：%w", err)
+		}
+
+		state.DeviceID = resp.DeviceID
+		state.Token = resp.Token
+		state.FrpUser = resp.FrpUser
+
+		if err := stateStore.Save(state); err != nil {
+			return fmt.Errorf("保存配对信息失败：%w", err)
+		}
+
+		log.Info("配对成功", "device_id", resp.DeviceID, "frp_user", resp.FrpUser)
+	}
+
+	// 立刻心跳一次，把初始配置拿下来
+	if err := beat(ctx, client, stateStore, state, &rt, log); err != nil {
+		log.Warn("首次心跳失败", "err", err)
+	}
+
+	log.Info("客户端已就绪，开始心跳",
+		"panel", cfg.PanelURL,
+		"interval", HeartbeatInterval.String(),
+	)
+
+	return loop(ctx, client, stateStore, state, &rt, log)
+}
+
+// loop 是客户端的主要运行循环。
+func loop(
+	ctx context.Context,
+	client *Client,
+	stateStore *StateStore,
+	state *State,
+	rt *runner,
+	log *slog.Logger,
+) error {
+	ticker := time.NewTicker(HeartbeatInterval)
+	defer ticker.Stop()
+
+	failures := 0
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+
+		case <-ticker.C:
+			err := beat(ctx, client, stateStore, state, rt, log)
+
+			if err != nil {
+				failures++
+
+				// 前三次每次都记，之后每 10 次记一次：
+				// 控制台长时间不可达时不该把日志刷爆
+				if failures <= 3 || failures%10 == 0 {
+					log.Warn("心跳失败", "err", err, "continuous_failures", failures)
+				}
+
+				continue
+			}
+
+			if failures > 0 {
+				log.Info("与控制台的连接已恢复", "failures", failures)
+				failures = 0
+			}
+		}
+	}
+}
+
+// beat 发一次心跳并应用拿到的配置。
+func beat(
+	ctx context.Context,
+	client *Client,
+	stateStore *StateStore,
+	state *State,
+	rt *runner,
+	log *slog.Logger,
+) error {
+	current := 0
+	if state.Spec != nil {
+		current = state.Spec.Version
+	}
+
+	resp, err := client.Heartbeat(ctx, state.Token, HeartbeatRequest{
+		Platform:      Platform(),
+		ConfigVersion: current,
+	})
+	if err != nil {
+		return err
+	}
+
+	// 版本没变就什么都不用做，省掉无谓的配置重建
+	if resp.ConfigVersion == current && state.Spec != nil {
+		return nil
+	}
+
+	spec := &Spec{
+		Version: resp.ConfigVersion,
+		Node:    resp.Node,
+		Tunnels: resp.Tunnels,
+	}
+
+	if spec.Node == nil {
+		// 控制台还没配节点：先停掉 frpc，等下次心跳
+		rt.stop()
+
+		return nil
+	}
+
+	if err := rt.apply(ctx, spec, state.FrpUser, log); err != nil {
+		return fmt.Errorf("应用配置失败：%w", err)
+	}
+
+	state.Spec = spec
+
+	if err := stateStore.Save(state); err != nil {
+		log.Warn("保存配置失败", "err", err)
+	}
+
+	log.Info("配置已更新", "version", spec.Version, "proxies", len(spec.Tunnels))
+
+	return nil
+}

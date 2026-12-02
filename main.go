@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/acme"
+	"github.com/lingeringdawn/ldfrp-panel/internal/agent"
 	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
 	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
 	"github.com/lingeringdawn/ldfrp-panel/internal/config"
@@ -70,6 +71,17 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// ---- 客户端角色 ----
+	if cfg.Mode == config.ModeAgent {
+		logger.Info("以客户端模式启动",
+			"version", version,
+			"panel", cfg.PanelURL,
+			"data", cfg.DataDir,
+		)
+
+		return agent.Run(ctx, cfg, version, logger)
+	}
 
 	// ---- 节点角色 ----
 	if cfg.Mode == config.ModeNode {

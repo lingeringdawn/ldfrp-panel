@@ -75,6 +75,9 @@ type Config struct {
 	// NodeStatus 打印节点状态后退出。
 	NodeStatus bool
 
+	// PairCode 是客户端首次配对用的码。
+	PairCode string
+
 	// 部署阶段指定的端口。为 -1 表示没指定，用控制台默认值。
 	//
 	// 机器上已有 nginx 之类占用 80/443 时，装节点时就要能改，
@@ -121,6 +124,7 @@ func visitedFlags(fs *flag.FlagSet) map[string]bool {
 const (
 	ModePanel = "panel"
 	ModeNode  = "node"
+	ModeAgent = "agent"
 )
 
 // normalizeMode 统一角色名，并兼容旧的布尔开关。
@@ -130,8 +134,10 @@ func normalizeMode(v string, legacyNode bool) string {
 	}
 
 	switch strings.ToLower(strings.TrimSpace(v)) {
-	case ModeNode, "agent", "node-only":
+	case ModeNode, "node-only":
 		return ModeNode
+	case ModeAgent, "client":
+		return ModeAgent
 	default:
 		return ModePanel
 	}
@@ -142,6 +148,11 @@ func (c *Config) DBPath() string {
 	return filepath.Join(c.DataDir, "ldfrp.db")
 }
 
+
+// AgentStateFile 返回客户端身份与配置的存放路径。
+func (c *Config) AgentStateFile() string {
+	return filepath.Join(c.DataDir, "agent-state.json")
+}
 
 // NodeStateFile 返回节点身份与配置的存放路径。
 func (c *Config) NodeStateFile() string {
@@ -175,6 +186,7 @@ func Load(args []string) (*Config, error) {
 		panelURL   = fs.String("panel-url", envOr("LDFRP_PANEL_URL", ""), "控制台地址")
 		nodeToken  = fs.String("token", envOr("LDFRP_TOKEN", ""), "部署令牌（仅首次注册用）")
 		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
+		pairCode   = fs.String("pair-code", envOr("LDFRP_PAIR_CODE", ""), "客户端配对码")
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
@@ -220,6 +232,7 @@ func Load(args []string) (*Config, error) {
 		NodeToken: strings.TrimSpace(*nodeToken),
 
 		NodeStatus: *nodeStat,
+		PairCode:   strings.TrimSpace(*pairCode),
 
 		BindPort:       *bindPort,
 		VhostHTTPPort:  *vhostHTTP,
