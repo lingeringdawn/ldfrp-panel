@@ -35,8 +35,8 @@ type Server struct {
 	attempts *store.LoginAttempts
 	// deployTokens 用于生成与核销节点部署令牌
 	deployTokens *store.DeployTokens
-	// pairCodes 用于设备绑定
-	pairCodes *store.PairCodes
+	// deviceTokens 用于设备绑定
+	deviceTokens *store.DeviceTokens
 	// trafficRec 把节点上报的累计流量换算成增量入库
 	trafficRec *store.TrafficRecorder
 	// version 是程序版本，安装脚本按它决定下载哪个发布版本
@@ -79,7 +79,7 @@ func New(
 		traffic:  store.NewTraffic(db),
 		attempts: store.NewLoginAttempts(db),
 		deployTokens: store.NewDeployTokens(db),
-		pairCodes:    store.NewPairCodes(db),
+		deviceTokens: store.NewDeviceTokens(db),
 		trafficRec:   store.NewTrafficRecorder(db),
 		version:      version,
 		sessions: sessions,
@@ -125,21 +125,25 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /logout", s.logout)
 
 	// 需要登录
-	s.mux.HandleFunc("GET /{$}", s.requireUser(s.home))
+	// 引导页自己处理登录态，不走 requireSetup：否则未完成时会死循环重定向
+	s.mux.HandleFunc("GET /setup", s.requireUser(s.setupPage))
+	s.mux.HandleFunc("GET /setup/status", s.requireUser(s.setupStatus))
+
+	s.mux.HandleFunc("GET /{$}", s.requireSetup(s.home))
 	s.mux.HandleFunc("GET /profile", s.requireUser(s.profilePage))
 	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
 
 	// 设备
-	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
-	s.mux.HandleFunc("POST /devices/pair", s.requireUser(s.devicePairCreate))
-	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireUser(s.deviceDelete))
-	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireUser(s.deviceRevoke))
+	s.mux.HandleFunc("GET /devices", s.requireSetup(s.devicesPage))
+	s.mux.HandleFunc("POST /devices/pair", s.requireSetup(s.devicePairCreate))
+	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireSetup(s.deviceDelete))
+	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireSetup(s.deviceRevoke))
 
 	// 隧道
-	s.mux.HandleFunc("GET /tunnels", s.requireUser(s.tunnelsPage))
-	s.mux.HandleFunc("POST /tunnels", s.requireUser(s.tunnelCreate))
-	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireUser(s.tunnelDelete))
-	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireUser(s.tunnelBind))
+	s.mux.HandleFunc("GET /tunnels", s.requireSetup(s.tunnelsPage))
+	s.mux.HandleFunc("POST /tunnels", s.requireSetup(s.tunnelCreate))
+	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireSetup(s.tunnelDelete))
+	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireSetup(s.tunnelBind))
 
 	// 管理员
 	s.mux.HandleFunc("GET /nodes", s.requireAdmin(s.nodesPage))
@@ -157,7 +161,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
 	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
-	s.mux.HandleFunc("GET /diagnostics", s.diagnosticsPage)
+	s.mux.HandleFunc("GET /diagnostics", s.requireSetup(s.diagnosticsPage))
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 

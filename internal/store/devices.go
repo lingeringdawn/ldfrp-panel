@@ -56,7 +56,7 @@ func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
 	return &d, nil
 }
 
-// HashToken 计算令牌的 SHA-256，明文只在配对时出现一次。
+// HashToken 计算令牌的 SHA-256，明文只在绑定时出现一次。
 func HashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 
@@ -181,7 +181,7 @@ func (r *Devices) Delete(ctx context.Context, id int64) error {
 
 // IssueToken 给已有设备重新签发一个令牌。
 //
-// 用在「同一台机器重新配对」的场景：保留原记录、换新令牌，
+// 用在「同一台机器重新绑定」的场景：保留原记录、换新令牌，
 // 旧令牌随之失效，避免设备表里堆一堆重复条目。
 func (r *Devices) IssueToken(ctx context.Context, id int64) (string, error) {
 	token := "ldf_" + randomHex(24)

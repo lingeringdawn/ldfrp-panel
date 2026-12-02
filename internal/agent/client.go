@@ -28,7 +28,7 @@ func NewClient(baseURL, version string) *Client {
 	}
 }
 
-// PairRequest 是配对请求体。
+// PairRequest 是绑定请求体。
 type PairRequest struct {
 	Code     string `json:"code"`
 	Machine  string `json:"machine_id"`
@@ -36,7 +36,7 @@ type PairRequest struct {
 	Name     string `json:"name"`
 }
 
-// PairResponse 是配对结果。
+// PairResponse 是绑定结果。
 type PairResponse struct {
 	OK       bool   `json:"ok"`
 	Message  string `json:"message"`
@@ -65,7 +65,7 @@ type HeartbeatResponse struct {
 	Reason   string `json:"reason"`
 }
 
-// Pair 用配对码换取设备身份。
+// Pair 用令牌换取设备身份。
 func (c *Client) Pair(ctx context.Context, code, machine, platform, name string) (*PairResponse, error) {
 	body, err := json.Marshal(PairRequest{
 		Code:     code,
@@ -94,7 +94,7 @@ func (c *Client) Pair(ctx context.Context, code, machine, platform, name string)
 	if !out.OK {
 		msg := out.Message
 		if msg == "" {
-			msg = "配对失败"
+			msg = "绑定失败"
 		}
 
 		return nil, fmt.Errorf("%s", msg)

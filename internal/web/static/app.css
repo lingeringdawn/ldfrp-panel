@@ -387,3 +387,39 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
   background: var(--code-bg, #f3f4f6); padding: 1px 5px; border-radius: 3px;
   font-size: 12px; word-break: break-all;
 }
+
+/* 引导步骤 */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.step { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line, #eee); }
+.step:last-child { border-bottom: none; }
+
+.step-num {
+  flex: 0 0 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600;
+  background: var(--line, #eee); color: var(--muted, #888);
+}
+.step.current .step-num { background: var(--accent, #3b82f6); color: #fff; }
+.step.done .step-num { background: var(--ok, #16a34a); color: #fff; }
+
+.step-body { flex: 1; min-width: 0; }
+.step-title { font-size: 15px; font-weight: 600; }
+.step.done .step-title { color: var(--muted, #888); }
+.step-why { font-size: 13px; color: var(--muted, #6b7280); margin-top: 3px; line-height: 1.6; }
+.step-body-inner { margin-top: 10px; }
+
+/* 可选完善项 */
+.opt-list { display: flex; flex-direction: column; gap: 2px; }
+.opt {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 0; border-bottom: 1px solid var(--line, #f0f0f0);
+}
+.opt:last-child { border-bottom: none; }
+.opt-main { flex: 1; min-width: 0; }
+.opt-title { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.opt-detail { font-size: 13px; color: var(--muted, #6b7280); margin-top: 3px; line-height: 1.6; }
+.btn-ghost {
+  background: transparent; border: 1px solid var(--line, #ddd);
+  color: inherit; white-space: nowrap; font-size: 13px;
+}
+.btn-ghost:hover { border-color: var(--accent, #3b82f6); }

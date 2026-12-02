@@ -15,7 +15,7 @@ import (
 //
 // 和控制台↔节点一样，方向也是客户端主动连出来：
 //
-//	POST /api/agent/pair       用配对码换设备令牌
+//	POST /api/agent/pair       用令牌换设备令牌
 //	POST /api/agent/heartbeat  上报状态并领取隧道配置
 //
 // 设备令牌存在客户端本地，之后每次心跳带上它。
@@ -38,7 +38,7 @@ type pairResponse struct {
 	FrpUser string `json:"frp_user,omitempty"`
 }
 
-// handleAgentPair 用配对码换取设备令牌。
+// handleAgentPair 用令牌换取设备令牌。
 func (s *Server) handleAgentPair(w http.ResponseWriter, r *http.Request) {
 	var req pairRequest
 
@@ -52,7 +52,7 @@ func (s *Server) handleAgentPair(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	userID, name, err := s.pairCodes.Consume(ctx, strings.TrimSpace(req.Code))
+	userID, name, err := s.deviceTokens.Consume(ctx, strings.TrimSpace(req.Code))
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, pairResponse{Message: err.Error()})
 
@@ -93,7 +93,7 @@ func (s *Server) handleAgentPair(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 配对码里是用户自己起的名字，优先用它；
+	// 令牌里是用户自己起的名字，优先用它；
 	// 客户端传来的主机名只在没起名时兜底——不然用户填「我的笔记本」，
 	// 列表里却显示成 DESKTOP-ABC，很难对上是哪台
 	if (name == "" || name == "agent") && strings.TrimSpace(req.Name) != "" {
@@ -183,7 +183,7 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dev.RevokedAt != nil {
-		writeJSON(w, http.StatusForbidden, agentHeartbeatResp{Message: "设备已被撤销，请重新配对"})
+		writeJSON(w, http.StatusForbidden, agentHeartbeatResp{Message: "设备已被撤销，请重新绑定"})
 
 		return
 	}

@@ -12,19 +12,15 @@
     </button>
   </div>
 
-  {{if .PairCode}}
+  {{if .AgentCommand}}
   <div class="card" style="border-color:var(--ok);margin:0 0 16px">
     <h3 class="card-title" style="font-size:14px">在这台机器上执行</h3>
     <p class="hint" style="margin:4px 0 8px">
-      <strong>只显示这一次</strong>，10 分钟内有效。Windows 用下面的 PowerShell 版本。
+      复制粘贴即可，命令里已经带了绑定令牌。<strong>只显示这一次</strong>，10 分钟内有效。
     </p>
     <pre class="cmd" data-copy="{{.AgentCommand}}">{{.AgentCommand}}</pre>
     <p class="hint" style="margin:10px 0 4px">Windows（PowerShell）：</p>
     <pre class="cmd" data-copy="irm {{.PanelURL}}/install-agent.ps1 | iex">irm {{.PanelURL}}/install-agent.ps1 | iex</pre>
-    <p class="hint" style="margin:10px 0 0">
-      配对码 <code style="font-size:13px;letter-spacing:2px">{{.PairCode}}</code> ·
-      也可以手动运行 <code>ldfrpd --mode agent --panel-url={{.PanelURL}} --pair-code={{.PairCode}}</code>
-    </p>
   </div>
   {{end}}
 
@@ -36,7 +32,7 @@
         <input name="name" maxlength="32" placeholder="我的笔记本" value="设备">
         <em class="hint">用于在列表里区分</em>
       </label>
-      <button class="btn primary" type="submit">生成配对码</button>
+      <button class="btn primary" type="submit">生成安装命令</button>
     </form>
   </div>
 </section>
@@ -66,7 +62,7 @@
           <td class="right">
             {{if not .Revoked}}
             <form method="post" action="/devices/{{.Device.ID}}/revoke" class="inline"
-                  data-confirm="撤销后这台设备将无法连接，需要重新配对。确定？">
+                  data-confirm="撤销后这台设备将无法连接，需要重新绑定。确定？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn ghost sm" type="submit">撤销</button>
             </form>
@@ -84,7 +80,7 @@
   </div>
   {{else}}
   <p class="empty">
-    还没有设备。点「绑定新设备」生成配对码，在客户端里填进去即可。
+    还没有设备。点「绑定新设备」生成安装命令，在客户端里填进去即可。
   </p>
   {{end}}
 </section>

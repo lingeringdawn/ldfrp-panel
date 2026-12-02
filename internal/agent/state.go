@@ -1,6 +1,6 @@
 // Package agent 是跑在用户机器上的客户端。
 //
-// 它做三件事：用配对码换取身份、定期心跳领取隧道配置、把配置应用成
+// 它做三件事：用令牌换取身份、定期心跳领取隧道配置、把配置应用成
 // 一个内嵌的 frpc。和控制台、节点一样，通信方向永远是它主动连出去，
 // 所以用户机器不需要任何入站端口，也不需要公网 IP。
 package agent
@@ -45,7 +45,7 @@ type Tunnel struct {
 
 // State 是客户端需要跨重启保留的信息。
 type State struct {
-	// DeviceID / Token 是控制台在配对时下发的身份
+	// DeviceID / Token 是控制台在绑定时下发的身份
 	DeviceID int64  `json:"device_id"`
 	Token    string `json:"token"`
 
@@ -56,11 +56,11 @@ type State struct {
 	// 不必等控制台重新下发
 	Spec *Spec `json:"spec,omitempty"`
 
-	// MachineID 用于控制台识别「同一台机器重新配对」
+	// MachineID 用于控制台识别「同一台机器重新绑定」
 	MachineID string `json:"machine_id"`
 }
 
-// Paired 判断是否已经完成配对。
+// Paired 判断是否已经完成绑定。
 func (s *State) Paired() bool {
 	return s.DeviceID > 0 && s.Token != ""
 }

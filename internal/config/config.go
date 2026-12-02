@@ -76,12 +76,12 @@ type Config struct {
 	// NodeStatus 打印节点状态后退出。
 	NodeStatus bool
 
-	// PairCode 是客户端首次配对用的码。
-	PairCode string
+	// DeviceToken 是客户端首次绑定用的令牌。
+	DeviceToken string
 
-	// OncePair 表示配对成功后立即退出。
+	// OncePair 表示绑定成功后立即退出。
 	//
-	// 安装脚本用它先验证配对码有效，再去注册服务——
+	// 安装脚本用它先验证令牌有效，再去注册服务——
 	// 避免装完服务才发现码过期了。
 	OncePair bool
 
@@ -208,10 +208,12 @@ func Load(args []string) (*Config, error) {
 		mode       = fs.String("mode", envOr("LDFRP_MODE", "panel"), "运行角色：panel / node")
 		nodeMode   = fs.Bool("node", envBool("LDFRP_NODE"), "等价于 --mode node（便捷开关）")
 		panelURL   = fs.String("panel-url", envOr("LDFRP_PANEL_URL", ""), "控制台地址")
-		nodeToken  = fs.String("token", envOr("LDFRP_TOKEN", ""), "部署令牌（仅首次注册用）")
+		// 节点和客户端共用 --token：语义按角色区分，
+		// 但形态一样（面板生成的一次性令牌），没必要用两个名字
+		tokenFlag   = fs.String("token", envOr("LDFRP_TOKEN", ""), "令牌：节点用部署令牌，客户端用绑定令牌")
 		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
-		pairCode   = fs.String("pair-code", envOr("LDFRP_PAIR_CODE", ""), "客户端配对码")
-		oncePair   = fs.Bool("once-pair", false, "配对成功后立即退出")
+
+		oncePair   = fs.Bool("once-pair", false, "绑定成功后立即退出")
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
@@ -254,10 +256,10 @@ func Load(args []string) (*Config, error) {
 		Mode:       normalizeMode(*mode, *nodeMode),
 		NodeMode:   normalizeMode(*mode, *nodeMode) == ModeNode,
 		PanelURL:  strings.TrimSpace(*panelURL),
-		NodeToken: strings.TrimSpace(*nodeToken),
+		NodeToken:   strings.TrimSpace(*tokenFlag),
 
 		NodeStatus: *nodeStat,
-		PairCode:   strings.TrimSpace(*pairCode),
+		DeviceToken: strings.TrimSpace(*tokenFlag),
 		OncePair:   *oncePair,
 
 		BindPort:       *bindPort,

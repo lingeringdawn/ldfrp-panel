@@ -19,7 +19,7 @@ const HeartbeatInterval = 20 * time.Second
 // Run 以客户端模式运行。
 //
 // 生命周期：
-//  1. 没有身份时用配对码换取设备令牌
+//  1. 没有身份时用令牌换取设备令牌
 //  2. 用上次的配置先把 frpc 拉起来（控制台不在线也能工作）
 //  3. 每 20 秒心跳，配置变化时重建 frpc
 func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logger) error {
@@ -31,7 +31,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 
 	state, err := stateStore.Load()
 	if err != nil {
-		log.Warn("读取客户端状态失败，将重新配对", "err", err)
+		log.Warn("读取客户端状态失败，将重新绑定", "err", err)
 
 		state = &State{}
 	}
@@ -55,17 +55,17 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 
 	client := NewClient(cfg.PanelURL, version)
 
-	// 首次运行：用配对码换身份
+	// 首次运行：用令牌换身份
 	if !state.Paired() {
-		if cfg.PairCode == "" {
-			return errors.New("尚未配对：请用 --pair-code 指定面板生成的配对码")
+		if cfg.DeviceToken == "" {
+			return errors.New("尚未绑定：请用 --token 指定面板生成的设备令牌")
 		}
 
 		host, _ := os.Hostname()
 
-		resp, err := client.Pair(ctx, cfg.PairCode, state.MachineID, Platform(), host)
+		resp, err := client.Pair(ctx, cfg.DeviceToken, state.MachineID, Platform(), host)
 		if err != nil {
-			return fmt.Errorf("配对失败：%w", err)
+			return fmt.Errorf("绑定失败：%w", err)
 		}
 
 		state.DeviceID = resp.DeviceID
@@ -73,15 +73,15 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		state.FrpUser = resp.FrpUser
 
 		if err := stateStore.Save(state); err != nil {
-			return fmt.Errorf("保存配对信息失败：%w", err)
+			return fmt.Errorf("保存绑定信息失败：%w", err)
 		}
 
-		log.Info("配对成功", "device_id", resp.DeviceID, "frp_user", resp.FrpUser)
+		log.Info("绑定成功", "device_id", resp.DeviceID, "frp_user", resp.FrpUser)
 	}
 
-	// 安装脚本用这个开关先验证配对码，验证通过才去装服务
+	// 安装脚本用这个开关先验证令牌，验证通过才去装服务
 	if cfg.OncePair {
-		log.Info("配对完成，按 --once-pair 退出")
+		log.Info("绑定完成，按 --once-pair 退出")
 
 		return nil
 	}

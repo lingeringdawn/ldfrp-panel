@@ -34,14 +34,14 @@ const agentInstallScript = `#!/bin/sh
 # LDFRP 客户端安装脚本
 #
 # 用法：
-#   curl -fsSL https://<控制台>/install-agent.sh | sh -s -- --panel=<控制台> --pair-code=<配对码>
+#   curl -fsSL https://<控制台>/install-agent.sh | sh -s -- --panel=<控制台> --token=<令牌>
 #
 # 不需要 root，装到 ~/.local/bin，注册用户级服务开机自启。
 
 set -eu
 
 PANEL=""
-PAIR_CODE=""
+TOKEN=""
 BIN_DIR="$HOME/.local/bin"
 
 VERSION="__VERSION__"
@@ -49,12 +49,12 @@ SOURCE="__SOURCE__"
 
 usage() {
     cat <<"EOF"
-用法: install-agent.sh --panel=<控制台> --pair-code=<配对码> [选项]
+用法: install-agent.sh --panel=<控制台> --token=<令牌> [选项]
 
 选项:
   --bin-dir=<目录>   安装目录，默认 ~/.local/bin
 
-配对码在面板的「设备」页点「绑定新设备」生成，10 分钟内有效。
+令牌在面板的「设备」页点「添加设备」生成，10 分钟内有效。
 EOF
     exit 1
 }
@@ -62,7 +62,7 @@ EOF
 for arg in "$@"; do
     case "$arg" in
         --panel=*)     PANEL="${arg#*=}" ;;
-        --pair-code=*) PAIR_CODE="${arg#*=}" ;;
+        --token=*)      TOKEN="${arg#*=}" ;;
         --bin-dir=*)   BIN_DIR="${arg#*=}" ;;
         -h|--help)     usage ;;
         *)             echo "未知参数: $arg"; usage ;;
@@ -70,7 +70,7 @@ for arg in "$@"; do
 done
 
 [ -n "$PANEL" ] || usage
-[ -n "$PAIR_CODE" ] || usage
+[ -n "$TOKEN" ] || usage
 
 PANEL="${PANEL%/}"
 
@@ -140,14 +140,14 @@ case ":$PATH:" in
     *) warn "$BIN_DIR 不在 PATH 里，建议加进 ~/.profile 或 ~/.zshrc" ;;
 esac
 
-# ---- 先配对一次，确认能连上 ----
+# ---- 先绑定一次，确认能连上 ----
 
-say "正在配对…"
-if timeout 60 "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --pair-code "$PAIR_CODE" \
+say "正在绑定…"
+if timeout 60 "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --token "$TOKEN" \
         --data "$HOME/.ldfrp" --once-pair 2>&1 | tail -3; then
-    say "配对成功"
+    say "绑定成功"
 else
-    die "配对失败，请确认配对码是否过期、控制台地址是否可达"
+    die "绑定失败，请确认令牌是否过期、控制台地址是否可达"
 fi
 
 # ---- 注册成服务 ----

@@ -1,0 +1,121 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">{{if eq .Role "admin"}}部署引导{{else}}开始使用{{end}}</h2>
+      <p class="hint" style="margin:2px 0 0">
+        {{if eq .Role "admin"}}
+        先把最基本的跑起来，再按需完善。标「必须」的做完才能进入面板。
+        {{else}}
+        你的隧道跑在自己的机器上，先绑定一台设备就能开始。
+        {{end}}
+      </p>
+    </div>
+  </div>
+
+  <ol class="steps">
+    {{range .Steps}}
+    <li class="step {{if .Done}}done{{else if .Current}}current{{end}}">
+      <div class="step-num">{{if .Done}}✓{{else}}{{.Num}}{{end}}</div>
+      <div class="step-body">
+        <div class="step-title">{{.Title}}</div>
+        <div class="step-why">{{.Why}}</div>
+
+        {{if and .Current (eq $.Role "admin") $.NodeCommand}}
+        <div class="step-body-inner">
+          <p class="hint" style="margin:0 0 6px">
+            在一台<strong>有公网 IP</strong> 的机器上执行下面这条命令。可以是另一台服务器，也可以就是当前这台
+            ——同机部署时记得避开已被占用的 80 / 443。
+          </p>
+          <pre class="cmd" data-copy="{{$.NodeCommand}}">{{$.NodeCommand}}</pre>
+          <p class="hint" style="margin:8px 0 0" id="waiting">
+            等待节点上线…页面会自动刷新，不用手动操作。
+          </p>
+        </div>
+        {{end}}
+
+        {{if and .Current (eq $.Role "user")}}
+        <div class="step-body-inner">
+          {{if $.AgentCommand}}
+          <p class="hint" style="margin:0 0 6px">
+            在这台机器上执行。命令里已经带了绑定令牌，<strong>只显示这一次</strong>，10 分钟内有效。
+          </p>
+          <pre class="cmd" data-copy="{{$.AgentCommand}}">{{$.AgentCommand}}</pre>
+          <p class="hint" style="margin:8px 0 0">
+            Windows：<code>irm {{$.PanelURL}}/install-agent.ps1 | iex</code>
+          </p>
+          <p class="hint" style="margin:8px 0 0" id="waiting">等待设备上线…页面会自动刷新。</p>
+          {{else}}
+          <p class="hint" style="margin:0 0 8px">点下面的按钮拿到安装命令，粘贴到目标机器执行即可。</p>
+          <form method="post" action="/devices/pair" style="margin-top:8px">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="name" value="我的设备">
+            <input type="hidden" name="from" value="setup">
+            <button class="btn" type="submit">获取安装命令</button>
+          </form>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ol>
+</section>
+
+{{if .AllDone}}
+<section class="card" style="border-color:var(--ok)">
+  <h3 class="card-title" style="font-size:15px">最基本的部分已经跑起来了</h3>
+  <p class="hint" style="margin:4px 0 12px">
+    {{if eq .Role "admin"}}
+    节点已上线，现在可以创建隧道、创建用户。下面的配置都对应具体功能，需要再配。
+    {{else}}
+    设备已绑定，现在可以创建隧道了。
+    {{end}}
+  </p>
+  <a class="btn" href="{{if eq .Role "admin"}}/{{else}}/tunnels{{end}}">
+    {{if eq .Role "admin"}}进入面板{{else}}创建隧道{{end}}
+  </a>
+</section>
+{{end}}
+
+{{if .Optional}}
+<section class="card">
+  <h2 class="card-title" style="font-size:15px">按需完善</h2>
+  <p class="hint" style="margin:2px 0 12px">
+    这些都不是必须的。每一条对应一个具体功能，用得上再配。
+  </p>
+
+  <div class="opt-list">
+    {{range .Optional}}
+    <div class="opt">
+      <div class="opt-main">
+        <div class="opt-title">
+          {{.Title}}
+          {{if .Done}}<span class="pill ok">已完成</span>{{end}}
+        </div>
+        <div class="opt-detail">{{.Detail}}</div>
+      </div>
+      <a class="btn btn-ghost" href="{{.Link}}">{{.Action}}</a>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<script>
+(function () {
+  var waiting = document.getElementById('waiting');
+  if (!waiting) return;
+
+  var timer = setInterval(function () {
+    fetch('/setup/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return;
+        if (d.all_done) { clearInterval(timer); location.reload(); }
+      })
+      .catch(function () { /* 网络抖动就等下一轮 */ });
+  }, 3000);
+})();
+</script>
+{{end}}

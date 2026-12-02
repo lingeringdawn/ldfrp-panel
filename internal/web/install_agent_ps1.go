@@ -42,10 +42,10 @@ $ErrorActionPreference = "Stop"
 $Version = "__VERSION__"
 $Source  = "__SOURCE__"
 $Panel   = Read-Host "控制台地址（例如 https://panel.example.com）"
-$PairCode = Read-Host "配对码"
+$Token = Read-Host "设备令牌"
 
 if (-not $Panel) { Write-Error "必须填写控制台地址"; exit 1 }
-if (-not $PairCode) { Write-Error "必须填写配对码"; exit 1 }
+if (-not $Token) { Write-Error "必须填写设备令牌"; exit 1 }
 
 $Panel = $Panel.TrimEnd("/")
 
@@ -78,17 +78,17 @@ if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -eq 0) {
 Move-Item -Force $tmp $exe
 Say "已安装 $exe"
 
-# ---- 配对 ----
+# ---- 绑定 ----
 
-Say "正在配对…"
+Say "正在绑定…"
 $dataDir = Join-Path $env:USERPROFILE ".ldfrp"
 
-& $exe "--mode" "agent" "--panel-url" $Panel "--pair-code" $PairCode "--data" $dataDir "--once-pair"
+& $exe "--mode" "agent" "--panel-url" $Panel "--token" $Token "--data" $dataDir "--once-pair"
 if ($LASTEXITCODE -ne 0) {
-    Fail "配对失败，请确认配对码是否过期、控制台地址是否可达"
+    Fail "绑定失败，请确认令牌是否过期、控制台地址是否可达"
 }
 
-Say "配对成功"
+Say "绑定成功"
 
 # ---- 开机启动 ----
 #
