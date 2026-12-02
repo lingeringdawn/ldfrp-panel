@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
+	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
 	"github.com/lingeringdawn/ldfrp-panel/internal/selfcheck"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
@@ -23,6 +24,30 @@ func (s *Server) diagnosticsPage(w http.ResponseWriter, r *http.Request) {
 		Version:  s.version,
 	})
 
+	// 节点侧的结果单独成组：它们描述的是另一台机器的状态，
+	// 和控制台自己的检查混在一起会让人以为都在本机
+	type nodeGroup struct {
+		Name   string
+		Online bool
+		At     string
+		Checks []diag.Check
+	}
+
+	var groups []nodeGroup
+
+	if list, err := s.nodes.List(ctx); err == nil {
+		for _, n := range list {
+			checks, at := s.nodes.Checks(ctx, n.ID)
+			if len(checks) == 0 {
+				continue
+			}
+
+			groups = append(groups, nodeGroup{
+				Name: n.Name, Online: n.Online(), At: at, Checks: checks,
+			})
+		}
+	}
+
 	d := s.newPage(w, r, "自检", "diagnostics")
 	d["Report"] = report
 	d["Checks"] = report.Checks
@@ -30,6 +55,7 @@ func (s *Server) diagnosticsPage(w http.ResponseWriter, r *http.Request) {
 	d["OKCount"] = report.OKCount
 	d["WarnCount"] = report.WarnCount
 	d["FailCount"] = report.FailCount
+	d["NodeGroups"] = groups
 
 	s.render(w, r, http.StatusOK, "diagnostics", d)
 }

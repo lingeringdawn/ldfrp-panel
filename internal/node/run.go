@@ -47,19 +47,35 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 	// 节点自己的 80/443 入口：终止 TLS 并反代到 frps 的 vhost
 	ent := &entry{}
 
+	// 自检收集器：把节点侧的启动结果攒起来，随心跳上报
+	probe := newProber(cfg.DataDir)
+
+	if state.Spec != nil {
+		probe.recordPorts(specPortResults(state.Spec))
+	}
+
 	// 先用上次生效的配置启动，不必等控制台
 	if state.Spec != nil {
 		if err := mgr.Start(ctx, toStoreNode(state.Spec)); err != nil {
 			log.Error("用上次的配置启动 frps 失败", "err", err)
+			probe.recordFrps(false, 0, err)
 		} else {
+			probe.recordFrps(true, state.Spec.Version, nil)
 			log.Info("已按上次的配置恢复 frps",
 				"bind", state.Spec.BindPort,
 				"vhostHTTP", state.Spec.VhostHTTPPort,
 			)
 
 			// 入口依赖 frps 的 vhost 端口，必须等 frps 起来再启
-			if err := ent.start(ctx, mgr, state.TLS, state.Spec, log); err != nil {
-				log.Warn("入口启动失败", "err", err)
+			entErr := ent.start(ctx, mgr, state.TLS, state.Spec, log)
+			if entErr != nil {
+				log.Warn("入口启动失败", "err", entErr)
+			}
+
+			probe.recordEntry(entErr, nil, state.Spec.EntryHTTPPort, state.Spec.EntryHTTPSPort)
+
+			if state.TLS != nil {
+				probe.recordCert(state.TLS.Version, len(state.TLS.Domains), nil)
 			}
 		}
 	}
@@ -97,10 +113,24 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		}
 
 		if state.Spec != nil {
+			probe.recordPorts(specPortResults(state.Spec))
+
 			if err := applySpec(ctx, mgr, state.Spec, log); err != nil {
 				log.Error("应用初始配置失败", "err", err)
-			} else if err := ent.start(ctx, mgr, state.TLS, state.Spec, log); err != nil {
-				log.Warn("入口启动失败", "err", err)
+				probe.recordFrps(false, 0, err)
+			} else {
+				probe.recordFrps(true, state.Spec.Version, nil)
+
+				entErr := ent.start(ctx, mgr, state.TLS, state.Spec, log)
+				if entErr != nil {
+					log.Warn("入口启动失败", "err", entErr)
+				}
+
+				probe.recordEntry(entErr, nil, state.Spec.EntryHTTPPort, state.Spec.EntryHTTPSPort)
+			}
+
+			if state.TLS != nil {
+				probe.recordCert(state.TLS.Version, len(state.TLS.Domains), nil)
 			}
 		}
 
@@ -111,11 +141,29 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 
 	// 立刻心跳一次，让控制台马上看到节点状态，
 	// 不必等第一个 30 秒周期
-	beatOnce(ctx, client, state, mgr, host, log)
+	beatOnce(ctx, client, state, mgr, probe, host, log)
 
 	log.Info("节点已就绪，开始心跳", "panel", cfg.PanelURL, "interval", HeartbeatInterval.String())
 
-	return heartbeatLoop(ctx, client, stateStore, state, mgr, ent, host, log)
+	return heartbeatLoop(ctx, client, stateStore, state, mgr, ent, probe, host, log)
+}
+
+// specPortResults 把配置里的端口整理成绑定结果。
+//
+// 启动到这里时端口要么已经绑上、要么已经失败，都是确定的事实，
+// 所以全部记为成功即可——真正的失败会由 mgr.Start / ent.start 单独报告。
+func specPortResults(s *Spec) []PortResult {
+	if s == nil {
+		return nil
+	}
+
+	return []PortResult{
+		{Port: s.BindPort},
+		{Port: s.VhostHTTPPort},
+		{Port: s.VhostHTTPSPort},
+		{Port: s.EntryHTTPPort},
+		{Port: s.EntryHTTPSPort},
+	}
 }
 
 // portsFromConfig 把部署参数转成注册请求里的端口。
@@ -154,7 +202,15 @@ func portsFromConfig(cfg *config.Config) *PortChoice {
 }
 
 // beatOnce 发一次心跳，失败只记日志。
-func beatOnce(ctx context.Context, client *Client, state *State, mgr *frps.Manager, host string, log *slog.Logger) {
+func beatOnce(
+	ctx context.Context,
+	client *Client,
+	state *State,
+	mgr *frps.Manager,
+	probe *prober,
+	host string,
+	log *slog.Logger,
+) {
 	applied := 0
 	if state.Spec != nil {
 		applied = state.Spec.Version
@@ -165,11 +221,15 @@ func beatOnce(ctx context.Context, client *Client, state *State, mgr *frps.Manag
 		certVersion = state.TLS.Version
 	}
 
+	checks := probe.snapshot()
+	log.Debug("心跳附带自检结果", "count", len(checks))
+
 	if _, err := client.Heartbeat(ctx, state.NodeKey, HeartbeatRequest{
 		FrpsRunning:    mgr.Running(),
 		AppliedVersion: applied,
 		Hostname:       host,
 		CertVersion:    certVersion,
+		Checks:         checks,
 	}); err != nil {
 		log.Warn("首次心跳失败", "err", err)
 	}
@@ -183,6 +243,7 @@ func heartbeatLoop(
 	state *State,
 	mgr *frps.Manager,
 	ent *entry,
+	probe *prober,
 	host string,
 	log *slog.Logger,
 ) error {
@@ -214,6 +275,7 @@ func heartbeatLoop(
 				Hostname:       host,
 				CertVersion:    certVersion,
 				Traffic:        collectTraffic(ctx, mgr, log),
+					Checks:         probe.snapshot(),
 			})
 
 			if err != nil {

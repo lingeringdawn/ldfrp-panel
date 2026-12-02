@@ -1,4 +1,7 @@
-// Package selfcheck 把部署环境里容易出问题的地方变成可读的检查项。
+// Package diag 定义诊断结果的通用类型。
+//
+// 单独抽一个包是为了打破循环依赖：store 要存检查结果，
+// selfcheck 要读 store，两者都得引用同一套类型。
 //
 // 这里的每一条都来自真实踩过的坑：数据目录不可写、端口被占、
 // 域名解析到别处、安全组没放行、国内 HTTP 被备案拦截……
@@ -6,7 +9,7 @@
 // 真正的原因可能在 DNS、在防火墙、在一个没导入的根证书。
 //
 // 检查项不只要能判断对错，还要给出「怎么办」。
-package selfcheck
+package diag
 
 import (
 	"fmt"
@@ -28,21 +31,21 @@ const (
 // Check 是一条检查结果。
 type Check struct {
 	// ID 用于在页面上定位，也方便以后加「重新检查」的单点刷新
-	ID string
+	ID string `json:"id"`
 
 	// Title 一句话说清检查了什么
-	Title string
+	Title string `json:"title"`
 
-	Level Level
+	Level Level `json:"level"`
 
 	// Detail 是观察到的事实，尽量带具体数值
-	Detail string
+	Detail string `json:"detail"`
 
 	// Cause 是推测的原因
-	Cause string
+	Cause string `json:"cause,omitempty"`
 
 	// Fix 是怎么办，可能有多条
-	Fix []string
+	Fix []string `json:"fix,omitempty"`
 }
 
 // Report 是一次自检的完整结果。
@@ -117,7 +120,7 @@ func (r *Report) Summary() string {
 // 常见解决办法的复用片段。
 
 // fixFirewall 返回放行端口的提示。
-func fixFirewall(ports []string) []string {
+func FixFirewall(ports []string) []string {
 	list := strings.Join(ports, "、")
 
 	return []string{
@@ -128,7 +131,7 @@ func fixFirewall(ports []string) []string {
 }
 
 // fixDNS 返回 DNS 相关的提示。
-func fixDNS(domain, wantIP string) []string {
+func FixDNS(domain, wantIP string) []string {
 	return []string{
 		fmt.Sprintf("把 %s 解析到 %s", domain, wantIP),
 		"如果用了 CDN / 云代理（例如 Cloudflare 的橙云），回源地址要指向节点，而不是代理节点自己",
@@ -137,7 +140,7 @@ func fixDNS(domain, wantIP string) []string {
 }
 
 // fixCert 返回证书相关的提示。
-func fixCert(caPath string) []string {
+func FixCert(caPath string) []string {
 	return []string{
 		"把根证书导入系统或浏览器，之后所有隧道域名都是绿锁",
 		fmt.Sprintf("根证书路径：%s", caPath),

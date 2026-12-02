@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"flag"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 func main() {
 	exec := flag.String("exec", "", "执行一条 SQL")
+	query := flag.String("query", "", "执行一条查询并打印结果")
 	flag.Parse()
 
 	if flag.NArg() < 1 {
@@ -27,6 +29,43 @@ func main() {
 	defer db.Close()
 
 	ctx := context.Background()
+
+	if *query != "" {
+		rows, err := db.QueryContext(ctx, *query)
+		if err != nil {
+			fmt.Println("查询失败:", err)
+			return
+		}
+		defer rows.Close()
+
+		cols, _ := rows.Columns()
+		fmt.Println(strings.Join(cols, " | "))
+
+		for rows.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				break
+			}
+			parts := make([]string, len(cols))
+			for i, v := range vals {
+				switch t := v.(type) {
+				case []byte:
+					parts[i] = string(t)
+				case nil:
+					parts[i] = "NULL"
+				default:
+					parts[i] = fmt.Sprint(t)
+				}
+			}
+			fmt.Println(strings.Join(parts, " | "))
+		}
+
+		return
+	}
 
 	if *exec != "" {
 		res, err := db.ExecContext(ctx, *exec)

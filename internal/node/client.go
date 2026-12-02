@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
 	"strings"
 	"time"
 )
@@ -75,6 +77,9 @@ type HeartbeatRequest struct {
 
 	// Traffic 是各代理的当日累计流量，由控制台换算成增量
 	Traffic []ProxyTraffic `json:"traffic,omitempty"`
+
+	// Checks 是节点侧自检结果，控制台合并展示
+	Checks []diag.Check `json:"checks,omitempty"`
 }
 
 // ProxyTraffic 是一条代理的累计流量。

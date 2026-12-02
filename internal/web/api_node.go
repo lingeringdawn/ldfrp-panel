@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/node"
+	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
@@ -156,6 +157,9 @@ type heartbeatRequest struct {
 
 	// Traffic 是各代理的当日累计流量
 	Traffic []nodeProxyTraffic `json:"traffic"`
+
+	// Checks 是节点侧自检结果
+	Checks []diag.Check `json:"checks"`
 }
 
 // nodeProxyTraffic 与节点侧的结构对应。
@@ -208,6 +212,13 @@ func (s *Server) handleNodeHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.nodes.TouchHeartbeat(ctx, n.ID, req.FrpsRunning, req.Version, req.AppliedVersion); err != nil {
 		s.log.Warn("记录心跳失败", "node", n.Name, "err", err)
+	}
+
+	// 节点侧自检结果随心跳带上来，存一份最新的供自检页展示
+	if len(req.Checks) > 0 {
+		if err := s.nodes.SaveChecks(ctx, n.ID, req.Checks); err != nil {
+			s.log.Debug("保存节点自检结果失败", "node", n.Name, "err", err)
+		}
 	}
 
 	// 流量入库放在心跳里做：节点每 30 秒来一次，频率刚好，

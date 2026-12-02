@@ -16,6 +16,44 @@
   </p>
 </section>
 
+{{if .NodeGroups}}
+<section class="card">
+  <h2 class="card-title">节点侧</h2>
+  <p class="hint" style="margin:2px 0 0">
+    这些是节点在自己机器上检查的结果，随心跳上报。描述的是那台机器的状态，不是控制台。
+  </p>
+</section>
+
+{{range .NodeGroups}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h3 class="card-title" style="font-size:15px">{{.Name}}</h3>
+      <p class="hint" style="margin:2px 0 0">
+        {{if .Online}}在线{{else}}离线{{end}}{{if .At}} · 检查于 {{.At}}{{end}}
+      </p>
+    </div>
+  </div>
+  {{range .Checks}}
+  <div class="diag diag-{{.Level}}" style="border-left-width:3px;padding:8px 0 8px 12px;margin:8px 0">
+    <div class="diag-head">
+      <span class="diag-badge">{{if eq .Level "ok"}}通过{{else if eq .Level "warn"}}留意{{else}}不通{{end}}</span>
+      <strong class="diag-title" style="font-size:14px">{{.Title}}</strong>
+    </div>
+    <p class="diag-detail">{{.Detail}}</p>
+    {{if .Cause}}<p class="diag-cause"><strong>原因</strong> {{.Cause}}</p>{{end}}
+    {{if .Fix}}
+    <div class="diag-fix">
+      <strong>怎么办</strong>
+      <ul>{{range .Fix}}<li>{{.}}</li>{{end}}</ul>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+
 {{range .Checks}}
 <section class="card diag diag-{{.Level}}">
   <div class="diag-head">
