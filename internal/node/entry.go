@@ -22,6 +22,10 @@ type entry struct {
 	mu  sync.Mutex
 	gw  *gateway.Gateway
 	tls *Certificate
+
+	// cancel 用来停掉当前 gateway。
+	// gateway.Start 是阻塞的，靠 context 取消来释放它占的端口。
+	cancel context.CancelFunc
 }
 
 // 入口的监听地址。
@@ -51,6 +55,22 @@ func addrOf(port int, def string) string {
 //
 // 每次配置或证书变化都会重建：入口依赖 frps 的 vhost 端口，
 // 端口一变旧的 gateway 就失效了。
+// stop 关闭入口，释放它占用的端口。
+//
+// 必须能在 frps 重启前调用：节点改端口时可能出现「入口占着 443、
+// 而新的 frps 配置也要绑 443」的冲突，不先关入口 frps 就起不来。
+func (e *entry) stop() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.cancel != nil {
+		e.cancel()
+		e.cancel = nil
+	}
+
+	e.gw = nil
+}
+
 func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certificate, spec *Spec, log *slog.Logger) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -99,9 +119,14 @@ func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certific
 	e.gw = gw
 	e.tls = cert
 
+	// 每次重建都换一个新 context：旧的要能独立取消，
+	// 否则改端口时旧 gateway 还占着端口
+	runCtx, cancel := context.WithCancel(ctx)
+	e.cancel = cancel
+
 	// 入口在自己的 goroutine 里跑，绑定失败只是记日志
 	go func() {
-		if err := gw.Start(ctx); err != nil {
+		if err := gw.Start(runCtx); err != nil {
 			log.Warn("入口已停止", "err", err)
 		}
 	}()

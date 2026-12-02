@@ -309,8 +309,14 @@ func heartbeatLoop(
 			if resp.Config != nil {
 				log.Info("收到新配置", "version", resp.Config.Version)
 
+				// 先关入口再启 frps：入口可能正占着 frps 要绑的端口
+				// （比如把 bindPort 从 17700 改成 443 时）
+				ent.stop()
+
 				if err := applySpec(ctx, mgr, resp.Config, log); err != nil {
 					log.Error("应用新配置失败", "err", err)
+					// 起不来也要把入口拉回去，否则整台节点就没有对外服务了
+					_ = ent.start(ctx, mgr, state.TLS, state.Spec, log)
 
 					continue
 				}
