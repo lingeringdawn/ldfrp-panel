@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -73,6 +74,16 @@ type Config struct {
 
 	// NodeStatus 打印节点状态后退出。
 	NodeStatus bool
+
+	// 部署阶段指定的端口。为 -1 表示没指定，用控制台默认值。
+	//
+	// 机器上已有 nginx 之类占用 80/443 时，装节点时就要能改，
+	// 否则入口起不来、只能等装完再去控制台改。
+	BindPort       int
+	VhostHTTPPort  int
+	VhostHTTPSPort int
+	EntryHTTPPort  int
+	EntryHTTPSPort int
 
 
 	// TunnelDomain 是隧道的域名后缀，例如 frp.example.com。
@@ -165,6 +176,12 @@ func Load(args []string) (*Config, error) {
 		nodeToken  = fs.String("token", envOr("LDFRP_TOKEN", ""), "部署令牌（仅首次注册用）")
 		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
 
+		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
+		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
+		vhostHTTPS = fs.Int("vhost-https-port", envInt("LDFRP_VHOST_HTTPS_PORT", -1), "frps HTTPS vhost 端口")
+		entryHTTP  = fs.Int("entry-http-port", envInt("LDFRP_ENTRY_HTTP_PORT", -1), "节点 HTTP 入口端口")
+		entryHTTPS = fs.Int("entry-https-port", envInt("LDFRP_ENTRY_HTTPS_PORT", -1), "节点 HTTPS 入口端口")
+
 		nodeSrcURL = fs.String("node-source-url", envOr("LDFRP_NODE_SOURCE_URL", ""), "节点二进制发布源模板")
 		tunnelDom  = fs.String("tunnel-domain", envOr("LDFRP_TUNNEL_DOMAIN", ""), "隧道域名后缀")
 	)
@@ -203,6 +220,12 @@ func Load(args []string) (*Config, error) {
 		NodeToken: strings.TrimSpace(*nodeToken),
 
 		NodeStatus: *nodeStat,
+
+		BindPort:       *bindPort,
+		VhostHTTPPort:  *vhostHTTP,
+		VhostHTTPSPort: *vhostHTTPS,
+		EntryHTTPPort:  *entryHTTP,
+		EntryHTTPSPort: *entryHTTPS,
 
 		TunnelDomain:  strings.TrimSpace(*tunnelDom),
 		NodeSourceURL: strings.TrimSpace(*nodeSrcURL),
@@ -248,6 +271,16 @@ func Load(args []string) (*Config, error) {
 func envOr(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
+	}
+
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
 	}
 
 	return fallback

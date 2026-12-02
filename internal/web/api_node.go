@@ -23,6 +23,8 @@ type registerRequest struct {
 	Token    string `json:"token"`
 	Hostname string `json:"hostname"`
 	Version  string `json:"version"`
+	// Ports 是部署时指定的端口，控制台按它建记录
+	Ports *node.PortChoice `json:"ports"`
 }
 
 // registerResponse 把密钥和初始配置一次交给节点。
@@ -66,17 +68,41 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 
 	// 先建记录再回填密钥：节点记录 ID 需要先有
-	// 新节点给一套能直接用的默认值：
+	// 新节点给一套能直接用的默认值，部署时指定的端口优先：
 	// bind 7000 对外，vhost 8080 供 HTTP 隧道用。
 	// 管理员之后可以在节点页改。
 	n := &store.Node{
-		Name:          name,
-		IP:            ip,
-		BindPort:      7000,
-		VhostHTTPPort: 8080,
-		AllowPorts:    "30000-39999",
-		MaxLevel:      99,
-		Enabled:       true,
+		Name:           name,
+		IP:             ip,
+		BindPort:       7000,
+		VhostHTTPPort:  8080,
+		AllowPorts:     "30000-39999",
+		EntryHTTPPort:  80,
+		EntryHTTPSPort: 443,
+		MaxLevel:       99,
+		Enabled:        true,
+	}
+
+	if req.Ports != nil {
+		if req.Ports.BindPort > 0 {
+			n.BindPort = req.Ports.BindPort
+		}
+
+		if req.Ports.VhostHTTPPort > 0 {
+			n.VhostHTTPPort = req.Ports.VhostHTTPPort
+		}
+
+		if req.Ports.VhostHTTPSPort > 0 {
+			n.VhostHTTPSPort = req.Ports.VhostHTTPSPort
+		}
+
+		if req.Ports.EntryHTTPPort > 0 {
+			n.EntryHTTPPort = req.Ports.EntryHTTPPort
+		}
+
+		if req.Ports.EntryHTTPSPort > 0 {
+			n.EntryHTTPSPort = req.Ports.EntryHTTPSPort
+		}
 	}
 
 	id, err := s.nodes.Create(ctx, n)

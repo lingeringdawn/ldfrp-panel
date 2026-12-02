@@ -27,17 +27,31 @@ type entry struct {
 // 入口的监听地址。
 //
 // 默认 80/443，与「用户访问不带端口」的目标一致。
-// 绑不上（非 root、端口被占）时不影响 TCP/UDP 隧道。
+// 部署时可以通过参数改成别的端口——目标机器上已经有服务占着
+// 标准端口时这是必须的。绑不上不影响 TCP/UDP 隧道。
 const (
 	defaultHTTPAddr  = ":80"
 	defaultHTTPSAddr = ":443"
 )
 
+// addrOf 按端口拼监听地址，0 或负数表示不启用。
+func addrOf(port int, def string) string {
+	if port < 0 {
+		return ""
+	}
+
+	if port == 0 {
+		return def
+	}
+
+	return fmt.Sprintf(":%d", port)
+}
+
 // startEntry 按当前 frps 配置与证书启动（或重启）入口。
 //
 // 每次配置或证书变化都会重建：入口依赖 frps 的 vhost 端口，
 // 端口一变旧的 gateway 就失效了。
-func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certificate, log *slog.Logger) error {
+func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certificate, spec *Spec, log *slog.Logger) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -60,9 +74,17 @@ func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certific
 		}
 	}
 
+	httpAddr := ":80"
+	httpsAddr := ":443"
+
+	if spec != nil {
+		httpAddr = addrOf(spec.EntryHTTPPort, defaultHTTPAddr)
+		httpsAddr = addrOf(spec.EntryHTTPSPort, defaultHTTPSAddr)
+	}
+
 	gw, err := gateway.New(gateway.Options{
-		HTTPAddr:   defaultHTTPAddr,
-		HTTPSAddr:  defaultHTTPSAddr,
+		HTTPAddr:   httpAddr,
+		HTTPSAddr:  httpsAddr,
 		TLSConfig:  tlsCfg,
 		FRPSTarget: net.JoinHostPort("127.0.0.1", strconv.Itoa(httpPort)),
 		// 节点没有数据库，全部转给 frps 由它判断域名是否存在

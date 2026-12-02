@@ -36,6 +36,12 @@ type Node struct {
 	HeartbeatAt  *string
 	FrpsRunning  bool
 
+	// EntryHTTPPort / EntryHTTPSPort 是节点对外入口的端口，
+	// 0 表示不启用该入口。机器上已有 nginx 之类占用 80/443 时，
+	// 部署阶段就要能改成别的端口。
+	EntryHTTPPort  int
+	EntryHTTPSPort int
+
 	// ConfigVersion 是控制台侧的最新配置版本
 	ConfigVersion int
 	// AppliedVersion 是节点已生效的版本
@@ -43,6 +49,18 @@ type Node struct {
 
 	// NodeKey 只在注册时短暂承载明文密钥，不会从库里读出来
 	NodeKey string
+}
+
+// entryOrDefault 把 0 当作「用默认端口」。
+//
+// 0 在这里是「显式关闭入口」的意思会更好，但页面上的空输入框
+// 也会传 0，两者分不开。折中：负数表示关闭，0 表示用默认。
+func entryOrDefault(v, def int) int {
+	if v == 0 {
+		return def
+	}
+
+	return v
 }
 
 // Online 判断节点是否在线。
@@ -115,7 +133,7 @@ const nodeColumns = `id, name, ip, bind_port, vhost_http_port, vhost_https_port,
 	allow_ports, frp_token, max_level, enabled, is_local,
 	public_http_port, public_https_port, created_at,
 	hostname, public_ip, node_ver, heartbeat_at, frps_running,
-	config_version, applied_version`
+	config_version, applied_version, entry_http_port, entry_https_port`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var (
@@ -131,7 +149,7 @@ func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 		&n.AllowPorts, &n.FrpToken, &n.MaxLevel, &enabled, &isLocal,
 		&n.PublicHTTPPort, &n.PublicHTTPSPort, &n.CreatedAt,
 		&n.Hostname, &n.PublicIP, &n.NodeVersion, &n.HeartbeatAt, &frpsRunning,
-		&n.ConfigVersion, &n.AppliedVersion,
+		&n.ConfigVersion, &n.AppliedVersion, &n.EntryHTTPPort, &n.EntryHTTPSPort,
 	)
 	if err != nil {
 		return nil, err
@@ -211,12 +229,13 @@ func (r *Nodes) Create(ctx context.Context, n *Node) (int64, error) {
 		INSERT INTO nodes (
 			name, ip, bind_port, vhost_http_port, vhost_https_port, allow_ports,
 			frp_token, max_level, enabled, is_local, public_http_port, public_https_port,
-			created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			entry_http_port, entry_https_port, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		n.Name, n.IP, n.BindPort, n.VhostHTTPPort, n.VhostHTTPSPort, n.AllowPorts,
 		n.FrpToken, n.MaxLevel, boolInt(n.Enabled), boolInt(n.IsLocal),
-		n.PublicHTTPPort, n.PublicHTTPSPort, Now(),
+		n.PublicHTTPPort, n.PublicHTTPSPort,
+		entryOrDefault(n.EntryHTTPPort, 80), entryOrDefault(n.EntryHTTPSPort, 443), Now(),
 	)
 	if err != nil {
 		return 0, fmt.Errorf("创建节点失败：%w", err)
@@ -232,12 +251,15 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 			name = ?, ip = ?, bind_port = ?, vhost_http_port = ?, vhost_https_port = ?,
 			allow_ports = ?, frp_token = ?, max_level = ?, enabled = ?,
 			public_http_port = ?, public_https_port = ?,
+			entry_http_port = ?, entry_https_port = ?,
 			config_version = config_version + 1
 		WHERE id = ?
 	`,
 		n.Name, n.IP, n.BindPort, n.VhostHTTPPort, n.VhostHTTPSPort,
 		n.AllowPorts, n.FrpToken, n.MaxLevel, boolInt(n.Enabled),
-		n.PublicHTTPPort, n.PublicHTTPSPort, n.ID)
+		n.PublicHTTPPort, n.PublicHTTPSPort,
+		entryOrDefault(n.EntryHTTPPort, 80), entryOrDefault(n.EntryHTTPSPort, 443),
+		n.ID)
 
 	return err
 }

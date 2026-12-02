@@ -28,6 +28,11 @@ type Spec struct {
 	VhostHTTPSPort int `json:"vhost_https_port"`
 	AllowPorts     string `json:"allow_ports"`
 	FrpToken       string `json:"frp_token"`
+
+	// 节点自己的 80/443 入口端口，0 表示不启用该入口。
+	// 机器上已有服务占用标准端口时，部署阶段就要能改成别的。
+	EntryHTTPPort  int `json:"entry_http_port"`
+	EntryHTTPSPort int `json:"entry_https_port"`
 }
 
 // State 是节点需要跨重启保留的信息。

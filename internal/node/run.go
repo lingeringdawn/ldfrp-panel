@@ -58,7 +58,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 			)
 
 			// 入口依赖 frps 的 vhost 端口，必须等 frps 起来再启
-			if err := ent.start(ctx, mgr, state.TLS, log); err != nil {
+			if err := ent.start(ctx, mgr, state.TLS, state.Spec, log); err != nil {
 				log.Warn("入口启动失败", "err", err)
 			}
 		}
@@ -74,7 +74,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 			return errors.New("节点尚未注册：请用 --token 指定控制台生成的部署令牌")
 		}
 
-		resp, err := client.Register(ctx, cfg.NodeToken, host)
+		resp, err := client.Register(ctx, cfg.NodeToken, host, portsFromConfig(cfg))
 		if err != nil {
 			return fmt.Errorf("注册失败：%w", err)
 		}
@@ -99,7 +99,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		if state.Spec != nil {
 			if err := applySpec(ctx, mgr, state.Spec, log); err != nil {
 				log.Error("应用初始配置失败", "err", err)
-			} else if err := ent.start(ctx, mgr, state.TLS, log); err != nil {
+			} else if err := ent.start(ctx, mgr, state.TLS, state.Spec, log); err != nil {
 				log.Warn("入口启动失败", "err", err)
 			}
 		}
@@ -116,6 +116,41 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 	log.Info("节点已就绪，开始心跳", "panel", cfg.PanelURL, "interval", HeartbeatInterval.String())
 
 	return heartbeatLoop(ctx, client, stateStore, state, mgr, ent, host, log)
+}
+
+// portsFromConfig 把部署参数转成注册请求里的端口。
+//
+// 全都没指定时返回 nil，让控制台用默认值。
+func portsFromConfig(cfg *config.Config) *PortChoice {
+	// -1 表示命令行没给这一项
+	if cfg.BindPort < 0 && cfg.VhostHTTPPort < 0 && cfg.VhostHTTPSPort < 0 &&
+		cfg.EntryHTTPPort < 0 && cfg.EntryHTTPSPort < 0 {
+		return nil
+	}
+
+	choice := &PortChoice{}
+
+	if cfg.BindPort > 0 {
+		choice.BindPort = cfg.BindPort
+	}
+
+	if cfg.VhostHTTPPort > 0 {
+		choice.VhostHTTPPort = cfg.VhostHTTPPort
+	}
+
+	if cfg.VhostHTTPSPort > 0 {
+		choice.VhostHTTPSPort = cfg.VhostHTTPSPort
+	}
+
+	if cfg.EntryHTTPPort > 0 {
+		choice.EntryHTTPPort = cfg.EntryHTTPPort
+	}
+
+	if cfg.EntryHTTPSPort > 0 {
+		choice.EntryHTTPSPort = cfg.EntryHTTPSPort
+	}
+
+	return choice
 }
 
 // beatOnce 发一次心跳，失败只记日志。
@@ -223,7 +258,7 @@ func heartbeatLoop(
 				continue
 			}
 
-			if err := ent.start(ctx, mgr, state.TLS, log); err != nil {
+			if err := ent.start(ctx, mgr, state.TLS, state.Spec, log); err != nil {
 				log.Warn("入口重启失败", "err", err)
 			}
 

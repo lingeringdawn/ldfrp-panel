@@ -73,13 +73,29 @@ TOKEN=""
 ARCH_OVERRIDE=""
 SOURCE_OVERRIDE=""
 BIN_DIR="/usr/local/bin"
+PORTS=""
+BIND_PORT="7000"
 
 # 由控制台在生成脚本时填入
 VERSION="__VERSION__"
 SOURCE="__SOURCE__"
 
 usage() {
-    echo "用法: $0 --panel=<控制台地址> --token=<部署令牌> [--arch=<架构>] [--source=<源>] [--bin-dir=<目录>]"
+    cat <<"EOF"
+用法: install-node.sh --panel=<控制台> --token=<令牌> [选项]
+
+选项:
+  --arch=<架构>              不写则自动检测（amd64 / arm64 / arm）
+  --source=<地址>            部署源，支持 {os} {arch} {version} 占位符
+  --bind-port=<端口>         frps 服务端口，默认 7000
+  --vhost-http-port=<端口>   frps HTTP vhost 端口，默认 8080
+  --vhost-https-port=<端口>  frps HTTPS vhost 端口，默认 0（不启用）
+  --entry-http-port=<端口>   节点 HTTP 入口，默认 80
+  --entry-https-port=<端口>  节点 HTTPS 入口，默认 443
+  --bin-dir=<目录>           安装目录，默认 /usr/local/bin
+
+80/443 已经被别的服务占用时，用后两项改到别的端口。
+EOF
     exit 1
 }
 
@@ -90,6 +106,11 @@ for arg in "$@"; do
         --bin-dir=*) BIN_DIR="${arg#*=}" ;;
         --arch=*)    ARCH_OVERRIDE="${arg#*=}" ;;
         --source=*)  SOURCE_OVERRIDE="${arg#*=}" ;;
+        --bind-port=*)        BIND_PORT="${arg#*=}"; PORTS="$PORTS --bind-port=${arg#*=}" ;;
+        --vhost-http-port=*)  PORTS="$PORTS --vhost-http-port=${arg#*=}" ;;
+        --vhost-https-port=*) PORTS="$PORTS --vhost-https-port=${arg#*=}" ;;
+        --entry-http-port=*)  PORTS="$PORTS --entry-http-port=${arg#*=}" ;;
+        --entry-https-port=*) PORTS="$PORTS --entry-https-port=${arg#*=}" ;;
         -h|--help)   usage ;;
         *)           echo "未知参数: $arg"; usage ;;
     esac
@@ -187,7 +208,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN
+ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN$PORTS
 Restart=always
 RestartSec=5s
 NoNewPrivileges=true
@@ -216,11 +237,18 @@ EOF
 else
     warn "没有 systemd，请自行托管这条命令："
     echo
-    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN"
+    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN$PORTS"
     echo
 fi
 
 echo
 say "完成。回到控制台的「节点」页，30 秒内应该能看到它上线。"
+echo
+
+# 提示要放行的端口，避免装完连不上还以为是服务的问题
+echo "  请确认防火墙 / 安全组已放行："
+printf '    %s  frpc 接入\n' "${BIND_PORT:-7000}"
+echo "    用户隧道端口范围     （控制台节点页可改）"
+echo
 `
 

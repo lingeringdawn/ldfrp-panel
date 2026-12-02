@@ -37,6 +37,22 @@ type RegisterRequest struct {
 	Token    string `json:"token"`
 	Hostname string `json:"hostname"`
 	Version  string `json:"version"`
+
+	// Ports 是部署时指定的端口。控制台按它建节点记录，
+	// 这样在装节点时就能避开已被占用的 80/443。
+	Ports *PortChoice `json:"ports,omitempty"`
+}
+
+// PortChoice 是部署阶段指定的端口。
+//
+// 指针字段用来区分「没指定」和「指定为 0」：
+// 前者用控制台默认值，后者表示不启用。
+type PortChoice struct {
+	BindPort       int `json:"bind_port,omitempty"`
+	VhostHTTPPort  int `json:"vhost_http_port,omitempty"`
+	VhostHTTPSPort int `json:"vhost_https_port,omitempty"`
+	EntryHTTPPort  int `json:"entry_http_port,omitempty"`
+	EntryHTTPSPort int `json:"entry_https_port,omitempty"`
 }
 
 // RegisterResponse 是控制台的应答。
@@ -67,11 +83,12 @@ type HeartbeatResponse struct {
 }
 
 // Register 用部署令牌换取节点身份。
-func (c *Client) Register(ctx context.Context, token, hostname string) (*RegisterResponse, error) {
+func (c *Client) Register(ctx context.Context, token, hostname string, ports *PortChoice) (*RegisterResponse, error) {
 	body, err := json.Marshal(RegisterRequest{
 		Token:    token,
 		Hostname: hostname,
 		Version:  c.version,
+		Ports:    ports,
 	})
 	if err != nil {
 		return nil, err

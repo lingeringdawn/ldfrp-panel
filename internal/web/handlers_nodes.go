@@ -240,6 +240,8 @@ func specOf(n *store.Node, version int) *node.Spec {
 		VhostHTTPSPort: n.VhostHTTPSPort,
 		AllowPorts:     n.AllowPorts,
 		FrpToken:       n.FrpToken,
+		EntryHTTPPort:  n.EntryHTTPPort,
+		EntryHTTPSPort: n.EntryHTTPSPort,
 	}
 }
 
