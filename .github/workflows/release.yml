@@ -1,0 +1,125 @@
+name: Release
+
+# 打 tag 就发版：编译各平台二进制并挂到 Release 上。
+# 安装脚本默认就指向 Releases，所以这个流程一通，节点和客户端
+# 都能用一条命令装到任意平台的对应版本。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（例如 3.0.1），仅手动触发时需要'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux,   goarch: amd64, ext: '' }
+          - { goos: linux,   goarch: arm64, ext: '' }
+          - { goos: linux,   goarch: arm,   ext: '' }
+          - { goos: darwin,  goarch: amd64, ext: '' }
+          - { goos: darwin,  goarch: arm64, ext: '' }
+          - { goos: windows, goarch: amd64, ext: '.exe' }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: true
+
+      - name: 解析版本
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "构建版本：$VERSION"
+
+      - name: 编译
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+        run: |
+          # 纯 Go 依赖（SQLite 用 modernc），关掉 cgo 就能交叉编译
+          go build -trimpath \
+            -ldflags "-s -w -X main.version=${{ steps.ver.outputs.version }}" \
+            -o "dist/ldfrpd-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" \
+            .
+
+      - name: 校验产物
+        run: |
+          ls -lh dist/
+          # 同架构的直接跑一下，确认没编坏
+          if [ "${{ matrix.goos }}" = "linux" ] && [ "${{ matrix.goarch }}" = "amd64" ]; then
+            chmod +x dist/ldfrpd-linux-amd64
+            ./dist/ldfrpd-linux-amd64 --version
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ldfrpd-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 整理产物
+        run: |
+          cd dist
+          ls -lh
+          # 生成校验和，安装脚本或用户可以核对
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: 发布
+        uses: softprops/action-gh-release@v2
+        with:
+          # 手动触发时没有 tag，用输入的版本号命名
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
+          name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            单二进制发布。控制台、节点、客户端都是同一个文件，用 `--mode` 区分角色。
+
+            ```
+            ldfrpd                   控制台（默认）
+            ldfrpd --node            节点
+            ldfrpd --mode agent      客户端
+            ```
+
+            安装节点：
+
+            ```sh
+            curl -fsSL <面板地址>/install-node.sh | sh -s -- --panel=<面板地址> --token=<令牌>
+            ```
+
+            产物按 `ldfrpd-<系统>-<架构>` 命名，安装脚本会自动挑对应平台。
+
+  # 提醒：产物命名必须和安装脚本里的 {os}/{arch} 占位符对得上，
+  # 改名的话记得同步改 internal/web/install.go 的 defaultSourceURL。
