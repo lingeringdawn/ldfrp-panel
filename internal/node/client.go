@@ -72,6 +72,17 @@ type HeartbeatRequest struct {
 	Version        string `json:"version"`
 	Hostname       string `json:"hostname"`
 	CertVersion    int    `json:"cert_version"`
+
+	// Traffic 是各代理的当日累计流量，由控制台换算成增量
+	Traffic []ProxyTraffic `json:"traffic,omitempty"`
+}
+
+// ProxyTraffic 是一条代理的累计流量。
+type ProxyTraffic struct {
+	Name     string `json:"name"`
+	FrpUser  string `json:"user"`
+	BytesIn  int64  `json:"in"`
+	BytesOut int64  `json:"out"`
 }
 
 // HeartbeatResponse 只在配置需要更新时才带 Config。

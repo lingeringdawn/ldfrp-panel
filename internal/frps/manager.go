@@ -6,10 +6,13 @@ package frps
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +43,11 @@ type Manager struct {
 	cfg *v1.ServerConfig
 
 	cancel context.CancelFunc
+
+	// dashboard 是 frps 内置的只读 API，用来取每条代理的流量。
+	// 只监听 127.0.0.1，端口每次启动现挑，密码随机生成。
+	dashPort int
+	dashPass string
 }
 
 // New 创建管理器。base 应当是进程级 context，随进程退出而取消。
@@ -51,7 +59,57 @@ func New(base context.Context, log *slog.Logger) *Manager {
 //
 // 单独抽出来是为了能在不启动的情况下校验配置——管理页保存节点时
 // 先用它检查端口是否合法，避免「点了保存才发现起不来」。
-func Build(node *store.Node) (*v1.ServerConfig, error) {
+// dashboard 的固定用户名；密码每次启动随机生成。
+const dashUser = "ldfrp"
+
+// dashCandidates 是 dashboard 端口的候选范围。
+//
+// 不从 0 起让 frps 自己分配：那样外部拿不到实际端口，
+// 也就没法采集流量。这段端口不在常见服务范围，也不和隧道端口池冲突。
+var dashCandidates = []int{17400, 17401, 17402, 17403, 17404}
+
+// pickDashPort 找一个可用的 dashboard 端口。
+func pickDashPort() int {
+	for _, p := range dashCandidates {
+		ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p)))
+		if err != nil {
+			continue
+		}
+
+		_ = ln.Close()
+
+		return p
+	}
+
+	return 0
+}
+
+// randomPassword 生成 dashboard 密码。
+func randomPassword() string {
+	buf := make([]byte, 16)
+
+	if _, err := rand.Read(buf); err != nil {
+		return "ldfrp-dashboard"
+	}
+
+	return hex.EncodeToString(buf)
+}
+
+// DashboardURL 返回 dashboard 的地址与凭据，供流量采集使用。
+//
+// 没在运行时返回空串。
+func (m *Manager) DashboardURL() (addr, user, pass string) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	if m.svc == nil || m.dashPort == 0 {
+		return "", "", ""
+	}
+
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(m.dashPort)), dashUser, m.dashPass
+}
+
+func Build(node *store.Node, dashPort int, dashPass string) (*v1.ServerConfig, error) {
 	if node == nil {
 		return nil, errors.New("节点为空")
 	}
@@ -84,9 +142,14 @@ func Build(node *store.Node) (*v1.ServerConfig, error) {
 		VhostHTTPSPort: node.VhostHTTPSPort,
 		AllowPorts:     allowPorts,
 		// 面板自己管鉴权，这里不再对 dashboard 暴露
+		// 内置 dashboard：只监听本机，供流量采集使用。
+		// 端口固定 0 的话 frps 会随机分配，外部拿不到，
+		// 所以启动前先探一个空闲端口。
 		WebServer: v1.WebServerConfig{
-			Addr: "127.0.0.1",
-			Port: 0,
+			Addr:     "127.0.0.1",
+			Port:     dashPort,
+			User:     dashUser,
+			Password: dashPass,
 		},
 		Log: v1.LogConfig{
 			To:    "console",
@@ -112,7 +175,12 @@ func Build(node *store.Node) (*v1.ServerConfig, error) {
 //
 // 传入的 ctx 只用于本次启动的准备工作；frps 本身跑在进程级 context 上。
 func (m *Manager) Start(_ context.Context, node *store.Node) error {
-	cfg, err := Build(node)
+	// 每次重建都换新端口和新密码：dashboard 只读，
+	// 但没必要让旧凭据一直有效
+	port := pickDashPort()
+	pass := randomPassword()
+
+	cfg, err := Build(node, port, pass)
 	if err != nil {
 		return err
 	}
@@ -130,6 +198,8 @@ func (m *Manager) Start(_ context.Context, node *store.Node) error {
 	m.svc = svc
 	m.cfg = cfg
 	m.cancel = cancel
+	m.dashPort = port
+	m.dashPass = pass
 	m.mu.Unlock()
 
 	go func() {

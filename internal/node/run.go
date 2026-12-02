@@ -213,6 +213,7 @@ func heartbeatLoop(
 				AppliedVersion: applied,
 				Hostname:       host,
 				CertVersion:    certVersion,
+				Traffic:        collectTraffic(ctx, mgr, log),
 			})
 
 			if err != nil {
@@ -267,6 +268,32 @@ func heartbeatLoop(
 			}
 		}
 	}
+}
+
+// collectTraffic 从 frps 的 dashboard 读当前累计流量。
+//
+// 读不到就返回 nil：流量统计失败不该影响心跳本身，
+// 否则一个统计问题会让节点显示成离线。
+func collectTraffic(ctx context.Context, mgr *frps.Manager, log *slog.Logger) []ProxyTraffic {
+	stats, err := mgr.CollectTraffic(ctx)
+	if err != nil {
+		log.Debug("采集流量失败", "err", err)
+
+		return nil
+	}
+
+	out := make([]ProxyTraffic, 0, len(stats))
+
+	for _, s := range stats {
+		out = append(out, ProxyTraffic{
+			Name:     s.Name,
+			FrpUser:  s.User,
+			BytesIn:  s.TodayTrafficIn,
+			BytesOut: s.TodayTrafficOut,
+		})
+	}
+
+	return out
 }
 
 // applySpec 把配置应用到内嵌 frps。

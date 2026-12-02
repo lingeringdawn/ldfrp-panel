@@ -37,6 +37,8 @@ type Server struct {
 	deployTokens *store.DeployTokens
 	// pairCodes 用于设备绑定
 	pairCodes *store.PairCodes
+	// trafficRec 把节点上报的累计流量换算成增量入库
+	trafficRec *store.TrafficRecorder
 	// version 是程序版本，安装脚本按它决定下载哪个发布版本
 	version string
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
@@ -78,6 +80,7 @@ func New(
 		attempts: store.NewLoginAttempts(db),
 		deployTokens: store.NewDeployTokens(db),
 		pairCodes:    store.NewPairCodes(db),
+		trafficRec:   store.NewTrafficRecorder(db),
 		version:      version,
 		sessions: sessions,
 		view:     renderer,

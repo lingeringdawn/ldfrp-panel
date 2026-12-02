@@ -153,6 +153,17 @@ type heartbeatRequest struct {
 	Hostname       string `json:"hostname"`
 	// CertVersion 是节点已安装的证书版本，落后时控制台才重发
 	CertVersion int `json:"cert_version"`
+
+	// Traffic 是各代理的当日累计流量
+	Traffic []nodeProxyTraffic `json:"traffic"`
+}
+
+// nodeProxyTraffic 与节点侧的结构对应。
+type nodeProxyTraffic struct {
+	Name     string `json:"name"`
+	FrpUser  string `json:"user"`
+	BytesIn  int64  `json:"in"`
+	BytesOut int64  `json:"out"`
 }
 
 // heartbeatResponse 要么什么都不用做，要么带回新配置。
@@ -197,6 +208,27 @@ func (s *Server) handleNodeHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.nodes.TouchHeartbeat(ctx, n.ID, req.FrpsRunning, req.Version, req.AppliedVersion); err != nil {
 		s.log.Warn("记录心跳失败", "node", n.Name, "err", err)
+	}
+
+	// 流量入库放在心跳里做：节点每 30 秒来一次，频率刚好，
+	// 也不需要额外开一条上报通道
+	if len(req.Traffic) > 0 {
+		stats := make([]store.ProxyTraffic, 0, len(req.Traffic))
+
+		for _, t := range req.Traffic {
+			stats = append(stats, store.ProxyTraffic{
+				Name:     t.Name,
+				FrpUser:  t.FrpUser,
+				BytesIn:  t.BytesIn,
+				BytesOut: t.BytesOut,
+			})
+		}
+
+		if in, out, err := s.trafficRec.Record(ctx, n.ID, stats); err != nil {
+			s.log.Warn("记录流量失败", "node", n.Name, "err", err)
+		} else if in > 0 || out > 0 {
+			s.log.Debug("流量已入库", "node", n.Name, "in", in, "out", out)
+		}
 	}
 
 	resp := heartbeatResponse{OK: true}
