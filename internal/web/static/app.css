@@ -359,3 +359,31 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
   font-size: 10px; color: var(--muted, #8a8a93);
   white-space: nowrap;
 }
+
+/* 自检 */
+.diag { border-left: 3px solid var(--line, #e3e3e8); }
+.diag-ok   { border-left-color: var(--ok, #16a34a); }
+.diag-warn { border-left-color: #d97706; }
+.diag-fail { border-left-color: var(--danger, #dc2626); }
+
+.diag-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.diag-title { font-size: 15px; font-weight: 600; margin: 0; }
+
+.diag-badge {
+  font-size: 11px; padding: 2px 7px; border-radius: 10px;
+  background: var(--line, #e3e3e8); color: var(--muted, #6b7280);
+  white-space: nowrap;
+}
+.diag-ok .diag-badge   { background: #dcfce7; color: #15803d; }
+.diag-warn .diag-badge { background: #fef3c7; color: #b45309; }
+.diag-fail .diag-badge { background: #fee2e2; color: #b91c1c; }
+
+.diag-detail { margin: 0 0 6px; font-size: 14px; }
+.diag-cause { margin: 0 0 8px; font-size: 13px; color: var(--muted, #6b7280); }
+.diag-fix { font-size: 13px; }
+.diag-fix ul { margin: 4px 0 0; padding-left: 20px; }
+.diag-fix li { margin: 2px 0; line-height: 1.6; }
+.diag-fix code, .diag-detail code { 
+  background: var(--code-bg, #f3f4f6); padding: 1px 5px; border-radius: 3px;
+  font-size: 12px; word-break: break-all;
+}

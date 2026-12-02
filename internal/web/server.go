@@ -156,6 +156,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/groups", s.requireAdmin(s.adminGroupSave))
 	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
+	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
+	s.mux.HandleFunc("GET /diagnostics", s.diagnosticsPage)
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 

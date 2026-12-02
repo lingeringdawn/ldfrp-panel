@@ -1,0 +1,42 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">部署自检</h2>
+      <p class="hint" style="margin:2px 0 0">{{.Summary}}</p>
+    </div>
+    <div class="hint" style="font-size:13px;text-align:right">
+      <div>{{.OKCount}} 通过 · {{.WarnCount}} 留意 · {{.FailCount}} 不通</div>
+    </div>
+  </div>
+
+  <p class="hint" style="margin:0">
+    这些检查来自真实踩过的坑：数据目录不可写、端口被占、域名解析到别处、
+    安全组没放行、国内 HTTP 被备案拦截。现象往往离原因很远，所以这里连「怎么办」一起给出。
+  </p>
+</section>
+
+{{range .Checks}}
+<section class="card diag diag-{{.Level}}">
+  <div class="diag-head">
+    <span class="diag-badge">{{if eq .Level "ok"}}通过{{else if eq .Level "warn"}}留意{{else}}不通{{end}}</span>
+    <h3 class="diag-title">{{.Title}}</h3>
+  </div>
+
+  <p class="diag-detail">{{.Detail}}</p>
+
+  {{if .Cause}}
+  <p class="diag-cause"><strong>原因</strong> {{.Cause}}</p>
+  {{end}}
+
+  {{if .Fix}}
+  <div class="diag-fix">
+    <strong>怎么办</strong>
+    <ul>
+      {{range .Fix}}<li>{{.}}</li>{{end}}
+    </ul>
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
