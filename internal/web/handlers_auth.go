@@ -1,0 +1,306 @@
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+)
+
+// csrfCookie 在未登录时承载 CSRF token（双重提交方案）。
+const csrfCookie = "ldfrp_csrf"
+
+// pageData 是所有页面模板共用的基础数据。
+type pageData map[string]any
+
+// newPage 构造基础页面数据：站点信息、当前用户、CSRF token。
+func (s *Server) newPage(w http.ResponseWriter, r *http.Request, title, active string) pageData {
+	d := pageData{
+		"Title":     title,
+		"SiteName":  s.settings.GetDefault("site.name", "LDFRP"),
+		"Active":    active,
+		"CSRF":      s.csrfToken(w, r),
+		"User":      nil,
+		"IsAdmin":   false,
+		"FlashOK":   "",
+		"FlashErr":  "",
+		"Year":      time.Now().Year(),
+	}
+
+	if u := userFrom(r); u != nil {
+		d["User"] = u
+		d["IsAdmin"] = s.groups.IsAdmin(r.Context(), u.GroupName)
+	}
+
+	if msg := takeFlash(w, r, flashOK); msg != "" {
+		d["FlashOK"] = msg
+	}
+
+	if msg := takeFlash(w, r, flashErr); msg != "" {
+		d["FlashErr"] = msg
+	}
+
+	return d
+}
+
+// render 渲染页面。
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, d pageData) {
+	s.view.Render(w, status, name, d)
+}
+
+// flash 用一次性 cookie 传提示消息，避免跳转后丢失。
+const (
+	flashOK  = "ldfrp_ok"
+	flashErr = "ldfrp_err"
+)
+
+func setFlash(w http.ResponseWriter, kind, msg string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     kind,
+		Value:    base64.RawURLEncoding.EncodeToString([]byte(msg)),
+		Path:     "/",
+		MaxAge:   30,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func takeFlash(w http.ResponseWriter, r *http.Request, kind string) string {
+	c, err := r.Cookie(kind)
+	if err != nil || c.Value == "" {
+		return ""
+	}
+
+	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return ""
+	}
+
+	// 读一次就清掉
+	http.SetCookie(w, &http.Cookie{Name: kind, Value: "", Path: "/", MaxAge: -1})
+
+	return string(raw)
+}
+
+// csrfToken 返回当前请求可用的 CSRF token。
+//
+// 已登录用会话里的值，与登录态绑定；未登录用 cookie 天然生成一个，
+// 走双重提交（cookie 与表单值必须一致）。
+func (s *Server) csrfToken(w http.ResponseWriter, r *http.Request) string {
+	if sess := sessionFrom(r); sess != nil {
+		return sess.CSRFToken
+	}
+
+	if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) >= 20 {
+		return c.Value
+	}
+
+	token := randomString(32)
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     csrfCookie,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   24 * 3600,
+		HttpOnly: true,
+		Secure:   !s.cfg.Insecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	return token
+}
+
+// verifyCSRF 校验表单里的 _csrf。
+func (s *Server) verifyCSRF(r *http.Request) bool {
+	submitted := r.PostFormValue("_csrf")
+
+	if submitted == "" {
+		return false
+	}
+
+	if sess := sessionFrom(r); sess != nil {
+		return auth.VerifyCSRF(sess, submitted)
+	}
+
+	c, err := r.Cookie(csrfCookie)
+	if err != nil || c.Value == "" {
+		return false
+	}
+
+	return subtle.ConstantTimeCompare([]byte(c.Value), []byte(submitted)) == 1
+}
+
+func randomString(n int) string {
+	buf := make([]byte, n)
+
+	if _, err := rand.Read(buf); err != nil {
+		// crypto/rand 失败说明系统出了问题，直接 panic 比返回弱随机更安全
+		panic("生成随机数失败：" + err.Error())
+	}
+
+	return base64.RawURLEncoding.EncodeToString(buf)
+}
+
+// ---- 登录 ----
+
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
+	if sessionFrom(r) != nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+
+		return
+	}
+
+	d := s.newPage(w, r, "登录", "")
+	d["RegistrationOpen"] = s.settings.Bool("registration.enabled", true)
+	d["Identifier"] = r.URL.Query().Get("identifier")
+
+	s.render(w, r, http.StatusOK, "login", d)
+}
+
+func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "表单格式错误", http.StatusBadRequest)
+
+		return
+	}
+
+	if !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期，请刷新页面重试", http.StatusForbidden)
+
+		return
+	}
+
+	identifier := strings.TrimSpace(r.PostFormValue("identifier"))
+	password := r.PostFormValue("password")
+	ip := clientIP(r)
+
+	if identifier == "" || password == "" {
+		setFlash(w, flashErr, "请填写账号和密码")
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	}
+
+	// 登录限流：同一账号 + IP 连续失败会被短暂锁定
+	if wait, blocked := s.loginBlocked(r.Context(), identifier, ip); blocked {
+		setFlash(w, flashErr, "尝试次数过多，请在 "+humanDuration(wait)+"后重试")
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	}
+
+	user, err := s.findUserForLogin(r.Context(), identifier)
+
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		_ = s.recordLoginFailure(r.Context(), identifier, ip)
+
+		setFlash(w, flashErr, auth.ErrInvalidCredentials.Error())
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	case err != nil:
+		s.log.Error("登录查询失败", "err", err)
+		setFlash(w, flashErr, "服务器内部错误，请稍后重试")
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	}
+
+	if !auth.VerifyPassword(user.PasswordHash, password) {
+		_ = s.recordLoginFailure(r.Context(), identifier, ip)
+
+		setFlash(w, flashErr, auth.ErrInvalidCredentials.Error())
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	}
+
+	if !user.Active() {
+		setFlash(w, flashErr, auth.ErrAccountInactive.Error())
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	}
+
+	_ = s.clearLoginFailures(r.Context(), identifier, ip)
+
+	sess, err := s.sessions.Create(r.Context(), user.ID, ip, r.UserAgent())
+	if err != nil {
+		s.log.Error("创建会话失败", "err", err)
+		setFlash(w, flashErr, "登录失败，请稍后重试")
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+		return
+	}
+
+	_ = s.users.TouchLogin(r.Context(), user.ID)
+
+	// 登录后换一个新的 CSRF token：旧 token 可能已经在页面上暴露过
+	s.setSessionCookie(w, sess.ID, int(auth.SessionTTL.Seconds()))
+
+	target := safeNext(r.URL.Query().Get("next"))
+	if target == "" {
+		target = "/"
+	}
+
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if sess := sessionFrom(r); sess != nil && s.verifyCSRF(r) {
+		_ = s.sessions.Destroy(r.Context(), sess.ID)
+	}
+
+	s.clearSessionCookie(w)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// findUserForLogin 支持用账号名或邮箱登录。
+func (s *Server) findUserForLogin(ctx context.Context, identifier string) (*store.User, error) {
+	if strings.Contains(identifier, "@") {
+		u, err := s.users.FindByEmail(ctx, identifier)
+
+		if err == nil {
+			return u, nil
+		}
+
+		if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+
+		return nil, store.ErrNotFound
+	}
+
+	u, err := s.users.FindByUsername(ctx, identifier)
+
+	if err == nil {
+		return u, nil
+	}
+
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, store.ErrNotFound
+	}
+
+	return nil, err
+}
+
+// safeNext 只允许站内相对路径，避免开放重定向。
+func safeNext(v string) string {
+	if v == "" {
+		return ""
+	}
+
+	if !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") {
+		return ""
+	}
+
+	return v
+}

@@ -1,0 +1,48 @@
+{{define "content"}}
+<section class="card">
+  <h1 class="card-title">账号</h1>
+
+  <dl class="kv">
+    <dt>账号</dt><dd>{{.Profile.Username}}</dd>
+    <dt>邮箱</dt><dd>{{if .Profile.Email}}{{.Profile.Email}}{{else}}<span class="muted">未设置</span>{{end}}</dd>
+    <dt>用户组</dt><dd>{{.Group}}</dd>
+    <dt>状态</dt>
+    <dd>
+      {{if eq .Profile.Status "active"}}<span class="pill ok">正常</span>
+      {{else if eq .Profile.Status "pending"}}<span class="pill warn">待放行</span>
+      {{else}}<span class="pill off">已停用</span>{{end}}
+    </dd>
+    <dt>隧道额度</dt><dd>{{if eq .Profile.TunnelLimit -1}}不限{{else}}{{.Profile.TunnelLimit}} 条{{end}}</dd>
+    <dt>流量额度</dt><dd>{{if eq .Profile.TrafficLimitMB 0}}不限{{else}}{{.Profile.TrafficLimitMB}} MB{{end}}</dd>
+    <dt>已用流量</dt><dd>{{.Profile.TrafficUsedMB}} MB</dd>
+    <dt>注册时间</dt><dd>{{localTime .Profile.CreatedAt}}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2 class="card-title">修改密码</h2>
+  <p class="hint">修改后所有设备需要重新登录。</p>
+
+  <form method="post" action="/profile/password" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <label class="field">
+      <span>当前密码</span>
+      <input name="old_password" type="password" autocomplete="current-password" required>
+    </label>
+
+    <label class="field">
+      <span>新密码</span>
+      <input name="new_password" type="password" autocomplete="new-password" required minlength="8">
+      <em class="hint">至少 8 位</em>
+    </label>
+
+    <label class="field">
+      <span>确认新密码</span>
+      <input name="new_password2" type="password" autocomplete="new-password" required minlength="8">
+    </label>
+
+    <button class="btn primary" type="submit">保存</button>
+  </form>
+</section>
+{{end}}

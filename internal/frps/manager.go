@@ -1,0 +1,260 @@
+// Package frps 把 frp 的服务端作为库嵌进面板进程。
+//
+// 这样面板自己就是 frps：不需要额外的二进制、不需要写配置文件、
+// 不需要读日志解析指标。改节点配置时重建 Service 即可。
+package frps
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/fatedier/frp/pkg/config/types"
+	"github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/server"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+)
+
+// Manager 托管本机节点的 frps 实例。
+//
+// 同一时刻只跑一个：面板进程对内嵌 frps 的定位是「本机节点」，
+// 多个节点由远程 ld frpd --node 承担。
+type Manager struct {
+	// base 是进程级 context。
+	//
+	// 绝不能用 HTTP 请求的 context 来跑 frps：请求一结束它就被取消了，
+	// frps 会跟着退出，表现为「日志说启动成功但端口不监听」。
+	base context.Context
+
+	log *slog.Logger
+
+	mu  sync.RWMutex
+	svc *server.Service
+	cfg *v1.ServerConfig
+
+	cancel context.CancelFunc
+}
+
+// New 创建管理器。base 应当是进程级 context，随进程退出而取消。
+func New(base context.Context, log *slog.Logger) *Manager {
+	return &Manager{base: base, log: log}
+}
+
+// Build 把节点记录翻译成 frp 的 ServerConfig。
+//
+// 单独抽出来是为了能在不启动的情况下校验配置——管理页保存节点时
+// 先用它检查端口是否合法，避免「点了保存才发现起不来」。
+func Build(node *store.Node) (*v1.ServerConfig, error) {
+	if node == nil {
+		return nil, errors.New("节点为空")
+	}
+
+	if node.BindPort <= 0 || node.BindPort > 65535 {
+		return nil, fmt.Errorf("bindPort 必须在 1–65535 之间，当前 %d", node.BindPort)
+	}
+
+	allowPorts, err := parsePorts(node.AllowPorts)
+	if err != nil {
+		return nil, err
+	}
+
+	// vhost 的监听地址：
+	//   本机节点 → 只监听 127.0.0.1，由面板的 80/443 反代过来，
+	//              端口不暴露在公网，也就不会和面板抢 80
+	//   远程节点 → 跟 bind 走，用户直接访问节点 IP
+	// vhost 的监听地址由调用方决定：
+	// 节点有自己的入口时只监听 127.0.0.1，由入口反代过来
+	proxyAddr := node.VhostBindAddr
+	if proxyAddr == "" {
+		proxyAddr = node.IP
+	}
+
+	cfg := &v1.ServerConfig{
+		BindAddr:       node.IP,
+		BindPort:       node.BindPort,
+		ProxyBindAddr:  proxyAddr,
+		VhostHTTPPort:  node.VhostHTTPPort,
+		VhostHTTPSPort: node.VhostHTTPSPort,
+		AllowPorts:     allowPorts,
+		// 面板自己管鉴权，这里不再对 dashboard 暴露
+		WebServer: v1.WebServerConfig{
+			Addr: "127.0.0.1",
+			Port: 0,
+		},
+		Log: v1.LogConfig{
+			To:    "console",
+			Level: "info",
+		},
+	}
+
+	if node.FrpToken != "" {
+		cfg.Auth.Method = "token"
+		cfg.Auth.Token = node.FrpToken
+	}
+
+	// frp 内部有大量零值语义（比如 TCPMux 的 nil 表示开启），
+	// Complete 负责把默认值补齐，绝不能跳过。
+	if err := cfg.Complete(); err != nil {
+		return nil, fmt.Errorf("补全 frp 配置失败：%w", err)
+	}
+
+	return cfg, nil
+}
+
+// Start 按节点配置启动（或重启）内嵌 frps。
+//
+// 传入的 ctx 只用于本次启动的准备工作；frps 本身跑在进程级 context 上。
+func (m *Manager) Start(_ context.Context, node *store.Node) error {
+	cfg, err := Build(node)
+	if err != nil {
+		return err
+	}
+
+	m.Stop()
+
+	svc, err := server.NewService(cfg)
+	if err != nil {
+		return fmt.Errorf("启动 frps 失败：%w", err)
+	}
+
+	runCtx, cancel := context.WithCancel(m.base)
+
+	m.mu.Lock()
+	m.svc = svc
+	m.cfg = cfg
+	m.cancel = cancel
+	m.mu.Unlock()
+
+	go func() {
+		defer func() {
+			// frp 内部偶有 panic（比如端口被抢占后的竞态），
+			// 这里兜住，不要让整个面板跟着退出
+			if rec := recover(); rec != nil {
+				m.log.Error("frps 运行时 panic", "panic", fmt.Sprint(rec))
+			}
+		}()
+
+		svc.Run(runCtx)
+	}()
+
+	m.log.Info("内嵌 frps 已启动",
+		"bind", fmt.Sprintf("%s:%d", cfg.BindAddr, cfg.BindPort),
+		"vhostHTTP", cfg.VhostHTTPPort,
+		"vhostHTTPS", cfg.VhostHTTPSPort,
+		"allowPorts", node.AllowPorts,
+	)
+
+	return nil
+}
+
+// Stop 停止当前实例。没有实例时是空操作。
+func (m *Manager) Stop() {
+	m.mu.Lock()
+	svc, cancel := m.svc, m.cancel
+	m.svc, m.cancel = nil, nil
+	m.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+
+	if svc != nil {
+		// Close 会释放监听端口；给一点时间让现有连接收尾
+		done := make(chan struct{})
+
+		go func() {
+			_ = svc.Close()
+			close(done)
+		}()
+
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			m.log.Warn("frps 关闭超时，继续启动新实例")
+		}
+
+		m.log.Info("内嵌 frps 已停止")
+	}
+}
+
+// Running 报告当前是否有实例在跑。
+func (m *Manager) Running() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	return m.svc != nil
+}
+
+// Ports 返回当前实例实际监听的端口，用于健康检查。
+func (m *Manager) Ports() (bind, httpPort, httpsPort int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	if m.cfg == nil {
+		return 0, 0, 0
+	}
+
+	return m.cfg.BindPort, m.cfg.VhostHTTPPort, m.cfg.VhostHTTPSPort
+}
+
+// parsePorts 把 "30000-39999,40000" 解析成 frp 的端口范围。
+func parsePorts(spec string) ([]types.PortsRange, error) {
+	spec = strings.TrimSpace(spec)
+
+	if spec == "" {
+		return nil, nil
+	}
+
+	var out []types.PortsRange
+
+	for _, part := range strings.Split(spec, ",") {
+		part = strings.TrimSpace(part)
+
+		if part == "" {
+			continue
+		}
+
+		if lo, hi, ok := strings.Cut(part, "-"); ok {
+			start, err := strconv.Atoi(strings.TrimSpace(lo))
+			if err != nil {
+				return nil, fmt.Errorf("端口范围 %q 格式不正确", part)
+			}
+
+			end, err := strconv.Atoi(strings.TrimSpace(hi))
+			if err != nil {
+				return nil, fmt.Errorf("端口范围 %q 格式不正确", part)
+			}
+
+			if start < 1 || end > 65535 || start > end {
+				return nil, fmt.Errorf("端口范围 %q 超出 1–65535 或起止颠倒", part)
+			}
+
+			out = append(out, types.PortsRange{Start: start, End: end})
+
+			continue
+		}
+
+		single, err := strconv.Atoi(part)
+		if err != nil {
+			return nil, fmt.Errorf("端口 %q 不是数字", part)
+		}
+
+		if single < 1 || single > 65535 {
+			return nil, fmt.Errorf("端口 %q 超出 1–65535", part)
+		}
+
+		out = append(out, types.PortsRange{Single: single})
+	}
+
+	return out, nil
+}
+
+// 让 io 被引用：Run 的日志重定向将来会用到。
+var _ io.Writer

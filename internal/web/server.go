@@ -1,0 +1,190 @@
+// Package web 是控制台的 HTTP 层：路由、中间件、页面处理器。
+package web
+
+import (
+	"context"
+	"embed"
+		"io/fs"
+	"log/slog"
+	"crypto/tls"
+	"net/http"
+	"time"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
+	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
+	"github.com/lingeringdawn/ldfrp-panel/internal/config"
+		"github.com/lingeringdawn/ldfrp-panel/internal/hub"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+	"github.com/lingeringdawn/ldfrp-panel/internal/view"
+)
+
+//go:embed static/*
+var staticFS embed.FS
+
+// Server 汇集处理器需要的全部依赖。
+type Server struct {
+	cfg      *config.Config
+	db       *store.DB
+	settings *store.Settings
+	users    *store.Users
+	groups   *store.Groups
+	devices  *store.Devices
+	tunnels  *store.Tunnels
+	nodes    *store.Nodes
+	traffic  *store.Traffic
+	attempts *store.LoginAttempts
+	// deployTokens 用于生成与核销节点部署令牌
+	deployTokens *store.DeployTokens
+	// version 是程序版本，安装脚本按它决定下载哪个发布版本
+	version string
+	// localCA 是控制台的签发机构，给节点签隧道域名证书
+	localCA *cert.LocalCA
+	sessions *auth.Manager
+	view     *view.Renderer
+	hub      *hub.Hub
+
+	// tlsCfg 非空时在 443 上启用自动证书与域名分流
+	tlsCfg *tls.Config
+	// acmeHTTP 处理 80 端口上的 ACME HTTP-01 校验
+	acmeHTTP http.Handler
+	log      *slog.Logger
+
+	mux *http.ServeMux
+}
+
+// New 组装服务器。
+func New(
+	cfg *config.Config,
+	db *store.DB,
+	settings *store.Settings,
+	sessions *auth.Manager,
+	renderer *view.Renderer,
+	h *hub.Hub,
+	version string,
+	log *slog.Logger,
+) *Server {
+	s := &Server{
+		cfg:      cfg,
+		db:       db,
+		settings: settings,
+		users:    store.NewUsers(db),
+		groups:   store.NewGroups(db),
+		devices:  store.NewDevices(db),
+		tunnels:  store.NewTunnels(db),
+		nodes:    store.NewNodes(db),
+		traffic:  store.NewTraffic(db),
+		attempts: store.NewLoginAttempts(db),
+		deployTokens: store.NewDeployTokens(db),
+		version:      version,
+		sessions: sessions,
+		view:     renderer,
+		hub:      h,
+
+		log:      log,
+		mux:      http.NewServeMux(),
+	}
+
+	s.routes()
+
+	return s
+}
+
+// Handler 返回套好中间件的入口。
+func (s *Server) Handler() http.Handler {
+	return chain(s.mux,
+		s.recoverer,
+		s.securityHeaders,
+		s.requestLog,
+		s.loadSession,
+	)
+}
+
+// routes 注册全部路由。
+//
+// Go 1.22 的 ServeMux 原生支持「方法 + 路径」模式，不需要第三方路由库。
+func (s *Server) routes() {
+	// 静态资源
+	sub, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		panic("静态资源目录缺失：" + err.Error())
+	}
+
+	s.mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServer(http.FS(sub)))))
+
+	// 公开页面
+	s.mux.HandleFunc("GET /login", s.loginPage)
+	s.mux.HandleFunc("POST /login", s.loginSubmit)
+	s.mux.HandleFunc("GET /register", s.registerPage)
+	s.mux.HandleFunc("POST /register", s.registerSubmit)
+	s.mux.HandleFunc("POST /logout", s.logout)
+
+	// 需要登录
+	s.mux.HandleFunc("GET /{$}", s.requireUser(s.home))
+	s.mux.HandleFunc("GET /profile", s.requireUser(s.profilePage))
+	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
+
+	// 隧道
+	s.mux.HandleFunc("GET /tunnels", s.requireUser(s.tunnelsPage))
+	s.mux.HandleFunc("POST /tunnels", s.requireUser(s.tunnelCreate))
+	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireUser(s.tunnelDelete))
+	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireUser(s.tunnelBind))
+
+	// 管理员
+	s.mux.HandleFunc("GET /nodes", s.requireAdmin(s.nodesPage))
+	s.mux.HandleFunc("POST /nodes/token", s.requireAdmin(s.nodeTokenCreate))
+	s.mux.HandleFunc("POST /nodes/{id}/update", s.requireAdmin(s.nodeUpdate))
+	s.mux.HandleFunc("POST /nodes/{id}/toggle", s.requireAdmin(s.nodeToggle))
+	s.mux.HandleFunc("POST /nodes/{id}/delete", s.requireAdmin(s.nodeDelete))
+
+	// 节点协议：节点主动连控制台，不走会话认证
+	s.mux.HandleFunc("POST /api/node/register", s.handleNodeRegister)
+	s.mux.HandleFunc("POST /api/node/heartbeat", s.handleNodeHeartbeat)
+
+	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
+	// 二进制就是控制台自己，保证版本一致。
+	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
+
+	// 健康检查，给 systemd / 负载均衡用
+	s.mux.HandleFunc("GET /healthz", s.healthz)
+}
+
+// SetLocalCA 注入签发机构，节点证书由它签发。
+func (s *Server) SetLocalCA(ca *cert.LocalCA) {
+	s.localCA = ca
+}
+
+// SetTLSConfig 注入证书配置。非空时 HTTPS 入口才会启用。
+func (s *Server) SetTLSConfig(cfg *tls.Config) {
+	s.tlsCfg = cfg
+}
+
+// SetACMEHTTP 注入 ACME HTTP-01 校验处理器。
+func (s *Server) SetACMEHTTP(h http.Handler) {
+	s.acmeHTTP = h
+}
+
+// healthz 是最小健康检查：只证明进程活着且数据库可读。
+func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+
+	if err := s.db.PingContext(ctx); err != nil {
+		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("ok\n"))
+}
+
+// cacheStatic 给静态资源加长缓存。
+//
+// 资源路径带内容哈希（由构建脚本注入）时不担心更新过期；
+// 这里先给一天，够减少重复下载。
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		next.ServeHTTP(w, r)
+	})
+}

@@ -1,0 +1,256 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// User 是面板账号。
+type User struct {
+	ID             int64
+	Username       string
+	Email          *string
+	PasswordHash   string
+	GroupName      string
+	Status         string // active | pending | disabled
+	TrafficLimitMB int64
+	TrafficUsedMB  int64
+	TunnelLimit    int
+	InboundKbps    int
+	OutboundKbps   int
+	FrpUser        string
+	SSOSub         *string
+	SSOLogin       *string
+	LastLoginAt    *string
+	CreatedAt      string
+	UpdatedAt      string
+}
+
+// Active 表示账号可以正常使用。
+func (u *User) Active() bool { return u.Status == "active" }
+
+// CanCreateTunnel 判断是否还有隧道额度。-1 表示不限。
+func (u *User) CanCreateTunnel(current int) bool {
+	return u.TunnelLimit < 0 || current < u.TunnelLimit
+}
+
+// RemainingMB 返回剩余流量额度（按 MB 计）。0 表示不限。
+func (u *User) RemainingMB() int64 {
+	if u.TrafficLimitMB <= 0 {
+		return 0
+	}
+
+	left := u.TrafficLimitMB - u.TrafficUsedMB
+	if left < 0 {
+		return 0
+	}
+
+	return left
+}
+
+// OverTraffic 判断是否已超出流量额度。
+func (u *User) OverTraffic() bool {
+	return u.TrafficLimitMB > 0 && u.TrafficUsedMB >= u.TrafficLimitMB
+}
+
+// Users 是 users 表的仓储。
+type Users struct {
+	db *DB
+}
+
+// NewUsers 创建仓储。
+func NewUsers(db *DB) *Users { return &Users{db: db} }
+
+const userColumns = `id, username, email, password_hash, group_name, status,
+	traffic_limit_mb, traffic_used_mb, tunnel_limit, inbound_kbps, outbound_kbps,
+	frp_user, sso_sub, sso_login, last_login_at, created_at, updated_at`
+
+func scanUser(row interface{ Scan(...any) error }) (*User, error) {
+	var u User
+
+	err := row.Scan(
+		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.GroupName, &u.Status,
+		&u.TrafficLimitMB, &u.TrafficUsedMB, &u.TunnelLimit, &u.InboundKbps, &u.OutboundKbps,
+		&u.FrpUser, &u.SSOSub, &u.SSOLogin, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &u, nil
+}
+
+// FindByID 按主键查用户。
+func (r *Users) FindByID(ctx context.Context, id int64) (*User, error) {
+	return scanUser(r.db.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE id = ?`, id))
+}
+
+// FindByUsername 按登录名查用户。大小写不敏感，避免用户记错大小写。
+func (r *Users) FindByUsername(ctx context.Context, username string) (*User, error) {
+	return scanUser(r.db.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE username = ? COLLATE NOCASE`,
+		strings.TrimSpace(username)))
+}
+
+// FindByEmail 按邮箱查用户。
+func (r *Users) FindByEmail(ctx context.Context, email string) (*User, error) {
+	return scanUser(r.db.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE email = ? COLLATE NOCASE`,
+		strings.TrimSpace(email)))
+}
+
+// FindByFrpUser 按 frp 鉴权名查用户，frpc 登录时用。
+func (r *Users) FindByFrpUser(ctx context.Context, frpUser string) (*User, error) {
+	return scanUser(r.db.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE frp_user = ?`, frpUser))
+}
+
+// FindBySSOSub 按外部身份标识查用户。
+func (r *Users) FindBySSOSub(ctx context.Context, sub string) (*User, error) {
+	return scanUser(r.db.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE sso_sub = ?`, sub))
+}
+
+// Create 新建用户，返回主键。
+func (r *Users) Create(ctx context.Context, u *User) (int64, error) {
+	now := Now()
+
+	res, err := r.db.ExecContext(ctx, `
+		INSERT INTO users (
+			username, email, password_hash, group_name, status,
+			traffic_limit_mb, traffic_used_mb, tunnel_limit, inbound_kbps, outbound_kbps,
+			frp_user, sso_sub, sso_login, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`,
+		u.Username, u.Email, u.PasswordHash, u.GroupName, u.Status,
+		u.TrafficLimitMB, u.TrafficUsedMB, u.TunnelLimit, u.InboundKbps, u.OutboundKbps,
+		u.FrpUser, u.SSOSub, u.SSOLogin, now, now,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("创建用户失败：%w", err)
+	}
+
+	return res.LastInsertId()
+}
+
+// UpdatePassword 改密码。
+func (r *Users) UpdatePassword(ctx context.Context, id int64, hash string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`,
+		hash, Now(), id)
+
+	return err
+}
+
+// SetStatus 改账号状态。
+func (r *Users) SetStatus(ctx context.Context, id int64, status string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET status = ?, updated_at = ? WHERE id = ?`,
+		status, Now(), id)
+
+	return err
+}
+
+// TouchLogin 记录一次成功登录。
+func (r *Users) TouchLogin(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET last_login_at = ? WHERE id = ?`, Now(), id)
+
+	return err
+}
+
+// Count 返回用户总数。
+func (r *Users) Count(ctx context.Context) (int, error) {
+	var n int
+
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)
+
+	return n, err
+}
+
+// CountByGroup 返回各组的用户数。
+func (r *Users) CountByGroup(ctx context.Context) (map[string]int, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT group_name, COUNT(*) FROM users GROUP BY group_name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := map[string]int{}
+
+	for rows.Next() {
+		var (
+			name string
+			n    int
+		)
+
+		if err := rows.Scan(&name, &n); err != nil {
+			return nil, err
+		}
+
+		out[name] = n
+	}
+
+	return out, rows.Err()
+}
+
+// AddTraffic 累加已用流量（MB）。
+func (r *Users) AddTraffic(ctx context.Context, id int64, mb int64) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET traffic_used_mb = traffic_used_mb + ? WHERE id = ?`, mb, id)
+
+	return err
+}
+
+// ResetTraffic 把已用流量清零，放行或换周期时用。
+func (r *Users) ResetTraffic(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET traffic_used_mb = 0, updated_at = ? WHERE id = ?`, Now(), id)
+
+	return err
+}
+
+// ApplyGroupQuota 换组时把额度重置为新组的初始值。
+//
+// 只改额度，不动已用流量——换组不应该白送当月已消耗的额度。
+func (r *Users) ApplyGroupQuota(ctx context.Context, id int64, groupName string, quota GroupQuota) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE users
+		SET group_name = ?, tunnel_limit = ?, traffic_limit_mb = ?,
+		    inbound_kbps = ?, outbound_kbps = ?, updated_at = ?
+		WHERE id = ?
+	`, groupName, quota.TunnelLimit, quota.TrafficLimitMB,
+		quota.InboundKbps, quota.OutboundKbps, Now(), id)
+
+	return err
+}
+
+// ExistsUsername 判断登录名是否被占用。
+func (r *Users) ExistsUsername(ctx context.Context, username string) (bool, error) {
+	var n int
+
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE`, username).Scan(&n)
+
+	return n > 0, err
+}
+
+// ExistsEmail 判断邮箱是否被占用。
+func (r *Users) ExistsEmail(ctx context.Context, email string) (bool, error) {
+	var n int
+
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM users WHERE email = ? COLLATE NOCASE`, email).Scan(&n)
+
+	return n > 0, err
+}
+
+// IsNotFound 判断错误是否为「记录不存在」。
+func IsNotFound(err error) bool {
+	return errors.Is(err, sql.ErrNoRows)
+}

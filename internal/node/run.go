@@ -1,0 +1,285 @@
+package node
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/config"
+	"github.com/lingeringdawn/ldfrp-panel/internal/frps"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+)
+
+// HeartbeatInterval 是心跳间隔。
+//
+// 30 秒是权衡后的值：再短会让控制台承载不必要的请求，
+// 再长则配置变更要等太久才生效。
+const HeartbeatInterval = 30 * time.Second
+
+// Run 以节点模式运行。
+//
+// 节点的完整生命周期：
+//  1. 用上次的配置把 frps 拉起来（控制台不在线也能工作）
+//  2. 没有身份时用部署令牌向控制台注册
+//  3. 每 30 秒心跳一次，上报状态并领取配置变更
+//
+// 节点不监听任何管理端口，所有通信都是它主动发起的。
+func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logger) error {
+	if cfg.PanelURL == "" {
+		return errors.New("节点模式需要 --panel-url 指定控制台地址")
+	}
+
+	stateStore := NewStateStore(cfg.NodeStateFile())
+
+	state, err := stateStore.Load()
+	if err != nil {
+		log.Warn("读取节点状态失败，将重新注册", "err", err)
+
+		state = &State{}
+	}
+
+	mgr := frps.New(ctx, log)
+	defer mgr.Stop()
+
+	// 节点自己的 80/443 入口：终止 TLS 并反代到 frps 的 vhost
+	ent := &entry{}
+
+	// 先用上次生效的配置启动，不必等控制台
+	if state.Spec != nil {
+		if err := mgr.Start(ctx, toStoreNode(state.Spec)); err != nil {
+			log.Error("用上次的配置启动 frps 失败", "err", err)
+		} else {
+			log.Info("已按上次的配置恢复 frps",
+				"bind", state.Spec.BindPort,
+				"vhostHTTP", state.Spec.VhostHTTPPort,
+			)
+
+			// 入口依赖 frps 的 vhost 端口，必须等 frps 起来再启
+			if err := ent.start(ctx, mgr, state.TLS, log); err != nil {
+				log.Warn("入口启动失败", "err", err)
+			}
+		}
+	}
+
+	client := NewClient(cfg.PanelURL, version)
+
+	host, _ := os.Hostname()
+
+	// 首次启动：用部署令牌注册
+	if !state.Registered() {
+		if cfg.NodeToken == "" {
+			return errors.New("节点尚未注册：请用 --token 指定控制台生成的部署令牌")
+		}
+
+		resp, err := client.Register(ctx, cfg.NodeToken, host)
+		if err != nil {
+			return fmt.Errorf("注册失败：%w", err)
+		}
+
+		state.NodeID = resp.NodeID
+		state.NodeKey = resp.NodeKey
+
+		if err := stateStore.Save(state); err != nil {
+			return fmt.Errorf("保存节点身份失败：%w", err)
+		}
+
+		log.Info("节点注册成功", "node_id", resp.NodeID, "hostname", host)
+
+		if resp.TLS != nil {
+			state.TLS = resp.TLS
+		}
+
+		if resp.Config != nil {
+			state.Spec = resp.Config
+		}
+
+		if state.Spec != nil {
+			if err := applySpec(ctx, mgr, state.Spec, log); err != nil {
+				log.Error("应用初始配置失败", "err", err)
+			} else if err := ent.start(ctx, mgr, state.TLS, log); err != nil {
+				log.Warn("入口启动失败", "err", err)
+			}
+		}
+
+		if err := stateStore.Save(state); err != nil {
+			log.Warn("保存配置失败", "err", err)
+		}
+	}
+
+	// 立刻心跳一次，让控制台马上看到节点状态，
+	// 不必等第一个 30 秒周期
+	beatOnce(ctx, client, state, mgr, host, log)
+
+	log.Info("节点已就绪，开始心跳", "panel", cfg.PanelURL, "interval", HeartbeatInterval.String())
+
+	return heartbeatLoop(ctx, client, stateStore, state, mgr, ent, host, log)
+}
+
+// beatOnce 发一次心跳，失败只记日志。
+func beatOnce(ctx context.Context, client *Client, state *State, mgr *frps.Manager, host string, log *slog.Logger) {
+	applied := 0
+	if state.Spec != nil {
+		applied = state.Spec.Version
+	}
+
+	certVersion := 0
+	if state.TLS != nil {
+		certVersion = state.TLS.Version
+	}
+
+	if _, err := client.Heartbeat(ctx, state.NodeKey, HeartbeatRequest{
+		FrpsRunning:    mgr.Running(),
+		AppliedVersion: applied,
+		Hostname:       host,
+		CertVersion:    certVersion,
+	}); err != nil {
+		log.Warn("首次心跳失败", "err", err)
+	}
+}
+
+// heartbeatLoop 是节点的主要运行循环。
+func heartbeatLoop(
+	ctx context.Context,
+	client *Client,
+	stateStore *StateStore,
+	state *State,
+	mgr *frps.Manager,
+	ent *entry,
+	host string,
+	log *slog.Logger,
+) error {
+	ticker := time.NewTicker(HeartbeatInterval)
+	defer ticker.Stop()
+
+	// 连续失败次数：用来避免每 30 秒刷一条同样的错误日志
+	failures := 0
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+
+		case <-ticker.C:
+			applied := 0
+			if state.Spec != nil {
+				applied = state.Spec.Version
+			}
+
+			certVersion := 0
+			if state.TLS != nil {
+				certVersion = state.TLS.Version
+			}
+
+			resp, err := client.Heartbeat(ctx, state.NodeKey, HeartbeatRequest{
+				FrpsRunning:    mgr.Running(),
+				AppliedVersion: applied,
+				Hostname:       host,
+				CertVersion:    certVersion,
+			})
+
+			if err != nil {
+				failures++
+
+				// 前三次每次都记，之后每 10 次记一次：
+				// 控制台长时间不可达时不该把日志刷爆
+				if failures <= 3 || failures%10 == 0 {
+					log.Warn("心跳失败", "err", err, "continuous_failures", failures)
+				}
+
+				continue
+			}
+
+			if failures > 0 {
+				log.Info("与控制台的连接已恢复", "failures", failures)
+				failures = 0
+			}
+
+			// 配置和证书都可能变，任何一个变了都要重建入口
+			changed := false
+
+			if resp.Config != nil {
+				log.Info("收到新配置", "version", resp.Config.Version)
+
+				if err := applySpec(ctx, mgr, resp.Config, log); err != nil {
+					log.Error("应用新配置失败", "err", err)
+
+					continue
+				}
+
+				state.Spec = resp.Config
+				changed = true
+			}
+
+			if resp.TLS != nil {
+				log.Info("收到隧道域名证书", "domains", resp.TLS.Domains)
+				state.TLS = resp.TLS
+				changed = true
+			}
+
+			if !changed {
+				continue
+			}
+
+			if err := ent.start(ctx, mgr, state.TLS, log); err != nil {
+				log.Warn("入口重启失败", "err", err)
+			}
+
+			if err := stateStore.Save(state); err != nil {
+				log.Warn("保存配置失败", "err", err)
+			}
+		}
+	}
+}
+
+// applySpec 把配置应用到内嵌 frps。
+func applySpec(ctx context.Context, mgr *frps.Manager, spec *Spec, log *slog.Logger) error {
+	if spec.BindPort < 1 || spec.BindPort > 65535 {
+		return fmt.Errorf("配置里的 bindPort 不合法：%d", spec.BindPort)
+	}
+
+	if err := mgr.Start(ctx, toStoreNode(spec)); err != nil {
+		return err
+	}
+
+	log.Info("frps 已按新配置运行",
+		"bind", spec.BindPort,
+		"vhostHTTP", spec.VhostHTTPPort,
+		"vhostHTTPS", spec.VhostHTTPSPort,
+	)
+
+	return nil
+}
+
+// toStoreNode 把下发的配置转成 frps 需要的节点结构。
+//
+// 节点侧不落库：这里的 store.Node 只是一个纯数据结构，
+// 用来复用 frps 包已有的配置构造逻辑。
+func toStoreNode(s *Spec) *store.Node {
+	bindAddr := s.BindAddr
+	if bindAddr == "" {
+		bindAddr = "0.0.0.0"
+	}
+
+	// vhost 只监听 127.0.0.1：节点自己的入口会反代过来，
+	// 端口不需要也不应该暴露在公网
+	vhostAddr := s.VhostBindAddr
+	if vhostAddr == "" {
+		vhostAddr = "127.0.0.1"
+	}
+
+	return &store.Node{
+		Name:           "node",
+		IP:             bindAddr,
+		VhostBindAddr:  vhostAddr,
+		BindPort:       s.BindPort,
+		VhostHTTPPort:  s.VhostHTTPPort,
+		VhostHTTPSPort: s.VhostHTTPSPort,
+		AllowPorts:     s.AllowPorts,
+		FrpToken:       s.FrpToken,
+		MaxLevel:       99,
+		Enabled:        true,
+	}
+}

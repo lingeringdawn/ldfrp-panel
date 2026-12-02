@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .Title}}{{.}} · {{end}}{{.SiteName}}</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%236b4ee6'/><path d='M9 22V10h3v9h6v3z' fill='%23fff'/></svg>">
+</head>
+<body>
+<a class="skip" href="#main">跳到内容</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">{{.SiteName}}</span>
+    </a>
+
+    {{if .User}}
+    <nav class="nav">
+      <a href="/tunnels" {{if eq .Active "tunnels"}}class="on"{{end}}>隧道</a>
+      <a href="/devices" {{if eq .Active "devices"}}class="on"{{end}}>设备</a>
+      <a href="/nodes" {{if eq .Active "nodes"}}class="on"{{end}}>节点</a>
+      {{if .IsAdmin}}<a href="/admin" {{if eq .Active "admin"}}class="on"{{end}}>管理</a>{{end}}
+    </nav>
+
+    <div class="who">
+      <a href="/profile">{{.User.Username}}</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="link" type="submit">退出</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  {{if .FlashOK}}<div class="flash ok" role="status">{{.FlashOK}}</div>{{end}}
+  {{if .FlashErr}}<div class="flash err" role="alert">{{.FlashErr}}</div>{{end}}
+
+  {{template "content" .}}
+</main>
+
+<footer class="footer">
+  <div class="wrap">{{.SiteName}} · 自托管 frp 控制台</div>
+</footer>
+
+<script src="/static/app.js" defer></script>
+</body>
+</html>

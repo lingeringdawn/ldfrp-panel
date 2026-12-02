@@ -1,0 +1,260 @@
+// Package config 负责加载运行参数。
+//
+// 面板的绝大部分设置都存在数据库里、网页上改即时生效；
+// 只有启动本身需要的几项走命令行或环境变量。
+package config
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Config 是进程启动所需的最小配置。
+type Config struct {
+	// Listen 是控制台的后备监听地址，例如 0.0.0.0:8443。
+	//
+	// 正常部署下用户通过 HTTPAddr / HTTPSAddr 访问；
+	// 这两个端口被占用时，仍然可以从这里进控制台改配置。
+	Listen string
+
+	// HTTPAddr 是统一 HTTP 入口，默认 :80。
+	//
+	// 面板在这里同时做三件事：ACME HTTP-01 校验、
+	// HTTP 隧道反向代理、以及把访问重定向到 HTTPS。
+	// 留空表示不监听。
+	HTTPAddr string
+
+	// HTTPSAddr 是统一 HTTPS 入口，默认 :443。
+	//
+	// 面板在这里终止 TLS 并按域名分流：面板域名走控制台，
+	// 隧道域名反代到本机 frps。留空表示不监听。
+	HTTPSAddr string
+
+	// DataDir 存放 SQLite 数据库、证书缓存和运行时文件。
+	DataDir string
+
+	// Domain 是面板对外域名，用于自动证书与生成访问地址。
+	Domain string
+
+	// ACMEEmail 是证书注册邮箱，留空表示不启用自动证书。
+	ACMEEmail string
+
+	// ACMECA 可指向 Let's Encrypt 的 staging 环境，便于调试。
+	ACMECA string
+
+	// ACMEStaging 表示使用测试环境签证书（有速率限制豁免，但浏览器不认）
+	ACMEStaging bool
+
+	// Insecure 为 true 时控制台走明文 HTTP，仅供本地调试。
+	Insecure bool
+
+	// Demo 为 true 时启动后不加载 frps，便于只调界面。
+	Demo bool
+
+	// ---- 运行角色 ----
+	//
+	// 同一个二进制按 --mode 装配不同模块：
+	//   panel → 控制台（Web + API + 数据库 + 证书），默认
+	//   node  → 节点（内嵌 frps + 入口 + 管理 API，无数据库）
+	Mode string
+
+	// NodeMode 是 Mode=="node" 的便捷判断。
+	NodeMode bool
+
+	// PanelURL 是控制台地址，节点所有通信都主动发往这里。
+	PanelURL string
+
+	// NodeToken 是控制台生成的部署令牌，仅在首次注册时使用。
+	NodeToken string
+
+	// NodeStatus 打印节点状态后退出。
+	NodeStatus bool
+
+
+	// TunnelDomain 是隧道的域名后缀，例如 frp.example.com。
+	//
+	// 用户建 HTTP/HTTPS 隧道时按它自动分配子域名，
+	// 控制台也按它签发泛域名证书下发给各节点。
+	TunnelDomain string
+
+	// NodeSourceURL 是节点二进制的发布源模板。
+	//
+	// 占位符：{os} {arch} {version}。留空表示只用控制台分发。
+	// 配了之后安装脚本会优先从这里下——架构最全，也不占控制台带宽。
+	NodeSourceURL string
+}
+
+// visitedFlags 返回命令行上显式出现过的参数名。
+//
+// 用它实现「命令行覆盖配置文件」：只有用户没传的参数才从文件里取，
+// 避免配置文件把临时调试用的参数盖掉。
+func visitedFlags(fs *flag.FlagSet) map[string]bool {
+	out := map[string]bool{}
+
+	fs.Visit(func(f *flag.Flag) {
+		out[f.Name] = true
+	})
+
+	return out
+}
+
+// 两种运行角色。
+//
+// 面板永远不带 frps：节点是独立进程，由面板通过管理接口远程控制。
+// 这样「节点在哪台机器上」不再影响任何行为，代码里也就没有
+// 本机节点 / 远程节点这种分叉。
+const (
+	ModePanel = "panel"
+	ModeNode  = "node"
+)
+
+// normalizeMode 统一角色名，并兼容旧的布尔开关。
+func normalizeMode(v string, legacyNode bool) string {
+	if legacyNode {
+		return ModeNode
+	}
+
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case ModeNode, "agent", "node-only":
+		return ModeNode
+	default:
+		return ModePanel
+	}
+}
+
+// DBPath 返回 SQLite 文件路径。
+func (c *Config) DBPath() string {
+	return filepath.Join(c.DataDir, "ldfrp.db")
+}
+
+
+// NodeStateFile 返回节点身份与配置的存放路径。
+func (c *Config) NodeStateFile() string {
+	return filepath.Join(c.DataDir, "node-state.json")
+}
+
+// CertDir 返回证书缓存目录。
+func (c *Config) CertDir() string {
+	return filepath.Join(c.DataDir, "certs")
+}
+
+// Load 解析命令行参数并校验。
+func Load(args []string) (*Config, error) {
+	fs := flag.NewFlagSet("ldfrpd", flag.ContinueOnError)
+
+	var (
+		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ":8443"), "控制台后备监听地址")
+		httpAddr  = fs.String("http", envOr("LDFRP_HTTP_ADDR", ":80"), "统一 HTTP 入口（空表示不监听）")
+		httpsAddr = fs.String("https", envOr("LDFRP_HTTPS_ADDR", ":443"), "统一 HTTPS 入口（空表示不监听）")
+		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
+		domain    = fs.String("domain", envOr("LDFRP_DOMAIN", ""), "面板域名，用于自动证书")
+		acmeEmail = fs.String("acme-email", envOr("LDFRP_ACME_EMAIL", ""), "ACME 注册邮箱")
+		acmeCA    = fs.String("acme-ca", envOr("LDFRP_ACME_CA", ""), "ACME 目录地址")
+		acmeStage = fs.Bool("acme-staging", envBool("LDFRP_ACME_STAGING"), "使用 ACME 测试环境")
+		confPath  = fs.String("config", envOr("LDFRP_CONFIG", ""), "配置文件路径")
+		insecure  = fs.Bool("insecure", envBool("LDFRP_INSECURE"), "使用明文 HTTP（仅调试）")
+		demo      = fs.Bool("demo", envBool("LDFRP_DEMO"), "只启动界面，不加载 frps")
+
+		mode       = fs.String("mode", envOr("LDFRP_MODE", "panel"), "运行角色：panel / node")
+		nodeMode   = fs.Bool("node", envBool("LDFRP_NODE"), "等价于 --mode node（便捷开关）")
+		panelURL   = fs.String("panel-url", envOr("LDFRP_PANEL_URL", ""), "控制台地址")
+		nodeToken  = fs.String("token", envOr("LDFRP_TOKEN", ""), "部署令牌（仅首次注册用）")
+		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
+
+		nodeSrcURL = fs.String("node-source-url", envOr("LDFRP_NODE_SOURCE_URL", ""), "节点二进制发布源模板")
+		tunnelDom  = fs.String("tunnel-domain", envOr("LDFRP_TUNNEL_DOMAIN", ""), "隧道域名后缀")
+	)
+
+	if err := fs.Parse(args); err != nil {
+		return nil, err
+	}
+
+	// 配置文件先解析一遍，供下面按「命令行优先」的规则填充
+	var fileCfg *File
+
+	if *confPath != "" {
+		f, err := LoadFile(*confPath)
+		if err != nil {
+			return nil, err
+		}
+
+		fileCfg = f
+	}
+
+	cfg := &Config{
+		Listen:    strings.TrimSpace(*listen),
+		HTTPAddr:  strings.TrimSpace(*httpAddr),
+		HTTPSAddr: strings.TrimSpace(*httpsAddr),
+		DataDir:   strings.TrimSpace(*dataDir),
+		Domain:    strings.TrimSpace(*domain),
+		ACMEEmail: strings.TrimSpace(*acmeEmail),
+		ACMECA:    strings.TrimSpace(*acmeCA),
+		ACMEStaging: *acmeStage,
+		Insecure:  *insecure,
+		Demo:      *demo,
+
+		Mode:       normalizeMode(*mode, *nodeMode),
+		NodeMode:   normalizeMode(*mode, *nodeMode) == ModeNode,
+		PanelURL:  strings.TrimSpace(*panelURL),
+		NodeToken: strings.TrimSpace(*nodeToken),
+
+		NodeStatus: *nodeStat,
+
+		TunnelDomain:  strings.TrimSpace(*tunnelDom),
+		NodeSourceURL: strings.TrimSpace(*nodeSrcURL),
+	}
+
+	// 配置文件里的值只在命令行没显式指定时生效
+	if fileCfg != nil {
+		applyFile(cfg, fileCfg, visitedFlags(fs))
+		cfg.Mode = normalizeMode(cfg.Mode, cfg.Mode == ModeNode)
+		cfg.NodeMode = cfg.Mode == ModeNode
+	}
+
+	if cfg.DataDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("无法确定用户主目录：%w", err)
+		}
+
+		cfg.DataDir = filepath.Join(home, ".ldfrp")
+	}
+
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("创建数据目录失败：%w", err)
+	}
+
+	if err := os.MkdirAll(cfg.CertDir(), 0o700); err != nil {
+		return nil, fmt.Errorf("创建证书目录失败：%w", err)
+	}
+
+	if cfg.Listen == "" {
+		return nil, errors.New("监听地址不能为空")
+	}
+
+
+	// 域名与邮箱要么都给，要么都不给；只给一个是配置错误。
+	if (cfg.Domain == "") != (cfg.ACMEEmail == "") {
+		return nil, errors.New("--domain 与 --acme-email 需要同时提供，或同时留空")
+	}
+
+	return cfg, nil
+}
+
+func envOr(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+
+	return fallback
+}
+
+func envBool(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+
+	return v == "1" || v == "true" || v == "yes"
+}

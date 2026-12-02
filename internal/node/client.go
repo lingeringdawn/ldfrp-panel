@@ -1,0 +1,160 @@
+package node
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Client 是节点与控制台之间的 HTTP 客户端。
+//
+// 节点永远是发起方：注册、心跳都由它主动连出去，
+// 所以节点不需要对外开放任何管理端口。
+type Client struct {
+	baseURL string
+	version string
+
+	http *http.Client
+}
+
+// NewClient 创建客户端。
+func NewClient(baseURL, version string) *Client {
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		version: version,
+		// 心跳要快失败：卡住的心跳会让节点误以为还连着
+		http: &http.Client{Timeout: 20 * time.Second},
+	}
+}
+
+// RegisterRequest 是注册请求体。
+type RegisterRequest struct {
+	Token    string `json:"token"`
+	Hostname string `json:"hostname"`
+	Version  string `json:"version"`
+}
+
+// RegisterResponse 是控制台的应答。
+type RegisterResponse struct {
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+	NodeID  int64  `json:"node_id"`
+	NodeKey string `json:"node_key"`
+	Config  *Spec  `json:"config"`
+	TLS     *Certificate `json:"tls"`
+}
+
+// HeartbeatRequest 是心跳请求体。
+type HeartbeatRequest struct {
+	FrpsRunning    bool   `json:"frps_running"`
+	AppliedVersion int    `json:"applied_version"`
+	Version        string `json:"version"`
+	Hostname       string `json:"hostname"`
+	CertVersion    int    `json:"cert_version"`
+}
+
+// HeartbeatResponse 只在配置需要更新时才带 Config。
+type HeartbeatResponse struct {
+	OK      bool         `json:"ok"`
+	Message string       `json:"message"`
+	Config  *Spec        `json:"config"`
+	TLS     *Certificate `json:"tls"`
+}
+
+// Register 用部署令牌换取节点身份。
+func (c *Client) Register(ctx context.Context, token, hostname string) (*RegisterResponse, error) {
+	body, err := json.Marshal(RegisterRequest{
+		Token:    token,
+		Hostname: hostname,
+		Version:  c.version,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.baseURL+"/api/node/register", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	var out RegisterResponse
+
+	if err := c.do(req, &out); err != nil {
+		return nil, err
+	}
+
+	if !out.OK {
+		msg := out.Message
+		if msg == "" {
+			msg = "控制台拒绝了注册"
+		}
+
+		return nil, fmt.Errorf("%s", msg)
+	}
+
+	return &out, nil
+}
+
+// Heartbeat 上报状态并领取配置。
+func (c *Client) Heartbeat(ctx context.Context, nodeKey string, in HeartbeatRequest) (*HeartbeatResponse, error) {
+	in.Version = c.version
+
+	body, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.baseURL+"/api/node/heartbeat", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+nodeKey)
+
+	var out HeartbeatResponse
+
+	if err := c.do(req, &out); err != nil {
+		return nil, err
+	}
+
+	if !out.OK {
+		msg := out.Message
+		if msg == "" {
+			msg = "控制台拒绝了心跳"
+		}
+
+		return nil, fmt.Errorf("%s", msg)
+	}
+
+	return &out, nil
+}
+
+// do 执行请求并解析 JSON 应答。
+func (c *Client) do(req *http.Request, out any) error {
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("连接控制台失败：%w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("控制台返回了非 JSON 响应（HTTP %d）", resp.StatusCode)
+	}
+
+	return nil
+}

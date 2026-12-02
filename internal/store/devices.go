@@ -1,0 +1,201 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+)
+
+// Device 是用户的一台机器。
+type Device struct {
+	ID           int64
+	UserID       int64
+	Name         string
+	MachineID    *string
+	Prefix       string
+	Platform     string
+	AgentVersion string
+	LastSeenAt   *string
+	RevokedAt    *string
+	CreatedAt    string
+}
+
+// Online 判断设备在最近一次心跳窗口内是否活跃。
+func (d *Device) Online(withinSeconds int) bool {
+	if d.LastSeenAt == nil {
+		return false
+	}
+
+	return freshWithin(*d.LastSeenAt, withinSeconds)
+}
+
+// Devices 是 devices 表的仓储。
+type Devices struct {
+	db *DB
+}
+
+// NewDevices 创建仓储。
+func NewDevices(db *DB) *Devices { return &Devices{db: db} }
+
+const deviceColumns = `id, user_id, name, machine_id, prefix, platform,
+	agent_version, last_seen_at, revoked_at, created_at`
+
+func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
+	var d Device
+
+	err := row.Scan(
+		&d.ID, &d.UserID, &d.Name, &d.MachineID, &d.Prefix, &d.Platform,
+		&d.AgentVersion, &d.LastSeenAt, &d.RevokedAt, &d.CreatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &d, nil
+}
+
+// HashToken 计算令牌的 SHA-256，明文只在配对时出现一次。
+func HashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// ListByUser 返回某个用户未撤销的设备。
+func (r *Devices) ListByUser(ctx context.Context, userID int64) ([]*Device, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+deviceColumns+` FROM devices
+		 WHERE user_id = ? AND revoked_at IS NULL
+		 ORDER BY id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*Device
+
+	for rows.Next() {
+		d, err := scanDevice(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, d)
+	}
+
+	return out, rows.Err()
+}
+
+// Find 按主键查设备。
+func (r *Devices) Find(ctx context.Context, id int64) (*Device, error) {
+	return scanDevice(r.db.QueryRowContext(ctx,
+		`SELECT `+deviceColumns+` FROM devices WHERE id = ?`, id))
+}
+
+// FindByToken 按令牌哈希查设备，agent 每次请求都要走这一步。
+func (r *Devices) FindByToken(ctx context.Context, token string) (*Device, error) {
+	return scanDevice(r.db.QueryRowContext(ctx,
+		`SELECT `+deviceColumns+` FROM devices
+		 WHERE token_hash = ? AND revoked_at IS NULL`, HashToken(token)))
+}
+
+// FindByMachine 按用户 + 硬件指纹查设备，重装后认回同一台。
+func (r *Devices) FindByMachine(ctx context.Context, userID int64, machineID string) (*Device, error) {
+	if machineID == "" {
+		return nil, sql.ErrNoRows
+	}
+
+	return scanDevice(r.db.QueryRowContext(ctx,
+		`SELECT `+deviceColumns+` FROM devices
+		 WHERE user_id = ? AND machine_id = ? AND revoked_at IS NULL`,
+		userID, machineID))
+}
+
+// Create 新建设备，返回主键与令牌明文。
+func (r *Devices) Create(ctx context.Context, userID int64, name, machineID, platform string) (*Device, string, error) {
+	raw := "ldf_" + randomHex(24)
+
+	var machine any
+	if machineID != "" {
+		machine = machineID
+	}
+
+	res, err := r.db.ExecContext(ctx, `
+		INSERT INTO devices (user_id, name, machine_id, token_hash, prefix, platform, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, userID, name, machine, HashToken(raw), raw[:12], platform, Now())
+	if err != nil {
+		return nil, "", fmt.Errorf("创建设备失败：%w", err)
+	}
+
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, "", err
+	}
+
+	dev, err := r.Find(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return dev, raw, nil
+}
+
+// Touch 更新心跳时间与版本。
+func (r *Devices) Touch(ctx context.Context, id int64, version, platform string) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE devices
+		SET last_seen_at = ?, agent_version = COALESCE(NULLIF(?, ''), agent_version),
+		    platform = COALESCE(NULLIF(?, ''), platform)
+		WHERE id = ?
+	`, Now(), version, platform, id)
+
+	return err
+}
+
+// Revoke 作废设备令牌，保留记录便于审计。
+func (r *Devices) Revoke(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE devices SET revoked_at = ? WHERE id = ?`, Now(), id)
+
+	return err
+}
+
+// RevokeAllForUser 作废某个用户的全部设备，停用账号时用。
+func (r *Devices) RevokeAllForUser(ctx context.Context, userID int64) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
+		Now(), userID)
+
+	return err
+}
+
+// Delete 彻底删除设备记录。
+func (r *Devices) Delete(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM devices WHERE id = ?`, id)
+
+	return err
+}
+
+// CountByUser 返回该用户当前有效设备数。
+func (r *Devices) CountByUser(ctx context.Context, userID int64) (int, error) {
+	var n int
+
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL`,
+		userID).Scan(&n)
+
+	return n, err
+}
+
+func randomHex(n int) string {
+	buf := make([]byte, n)
+
+	for i := range buf {
+		buf[i] = byte(randomInt(256))
+	}
+
+	return hex.EncodeToString(buf)
+}

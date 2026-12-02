@@ -1,0 +1,192 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">隧道</h2>
+      <p class="hint" style="margin:2px 0 0">
+        已用 {{.Count}} 条{{if eq .Limit -1}} · 不限{{else}} · 上限 {{.Limit}} 条{{end}}
+      </p>
+    </div>
+    {{if .CanCreate}}
+    <button class="btn primary sm" onclick="document.getElementById('new-tunnel').hidden = !document.getElementById('new-tunnel').hidden">
+      新建隧道
+    </button>
+    {{end}}
+  </div>
+
+  {{if not .Approved}}
+  <div class="flash warn">账号尚未放行，暂时不能创建隧道。</div>
+  {{else if not .CanCreate}}
+  <div class="flash warn">隧道数量已达上限。</div>
+  {{end}}
+
+  {{if .Nodes}}
+  <div id="new-tunnel" hidden>
+    <form method="post" action="/tunnels" class="form">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+      <div class="row2">
+        <label class="field">
+          <span>类型</span>
+          <select name="type" id="type" onchange="ldTypeChange()">
+            <option value="tcp">TCP — 按端口暴露</option>
+            <option value="udp">UDP — 按端口暴露</option>
+            <option value="http">HTTP — 按域名访问</option>
+            <option value="https">HTTPS — 按域名直通</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>隧道名称</span>
+          <input name="name" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" placeholder="my_service">
+          <em class="hint">3–32 位字母、数字或下划线</em>
+        </label>
+      </div>
+
+      <div class="row2">
+        <label class="field">
+          <span>节点</span>
+          <select name="node_id" required>
+            {{range .Nodes}}
+            <option value="{{.ID}}">{{.Name}}（{{.Types}}）</option>
+            {{end}}
+          </select>
+        </label>
+        <label class="field">
+          <span>归属设备<span class="opt">（可选）</span></span>
+          <select name="device_id">
+            <option value="0">暂不绑定</option>
+            {{range .Devices}}
+            <option value="{{.ID}}">{{.Name}}{{if .Online}}（在线）{{end}}</option>
+            {{end}}
+          </select>
+          <em class="hint">不绑定设备的隧道不会运行</em>
+        </label>
+      </div>
+
+      <div class="row3">
+        <label class="field">
+          <span>本地地址</span>
+          <input name="local_ip" value="127.0.0.1" maxlength="64">
+        </label>
+        <label class="field">
+          <span>本地端口</span>
+          <input name="local_port" type="number" min="1" max="65535" required placeholder="8080">
+        </label>
+        <label class="field" id="remote-port-field">
+          <span>远程端口<span class="opt">（留空自动分配）</span></span>
+          <input name="remote_port" type="number" min="1" max="65535">
+        </label>
+      </div>
+
+      <label class="field" id="domain-field" hidden>
+        <span>域名<span class="opt">（留空自动分配）</span></span>
+        <input name="domain" maxlength="191" placeholder="my.frp.example.com">
+        {{if .DomainSuffix}}<em class="hint">必须以 .{{.DomainSuffix}} 结尾</em>{{end}}
+      </label>
+
+      <div class="row2" id="http-extra" hidden>
+        <label class="field" id="locations-field">
+          <span>URL 路由<span class="opt">（可选）</span></span>
+          <input name="locations" maxlength="255" placeholder="/api">
+        </label>
+        <label class="field" id="host-header-field">
+          <span>Host 重写<span class="opt">（可选）</span></span>
+          <input name="host_header" maxlength="191" placeholder="example.com">
+        </label>
+      </div>
+
+      <p class="hint" id="type-hint" hidden></p>
+
+      <div class="checks">
+        <label class="check"><input type="checkbox" name="use_encryption" value="1"><span>加密</span></label>
+        <label class="check"><input type="checkbox" name="use_compression" value="1"><span>压缩</span></label>
+      </div>
+
+      <button class="btn primary" type="submit">创建</button>
+    </form>
+  </div>
+  {{else}}
+  <div class="flash warn">
+    还没有可用节点。请管理员先在「节点」页添加一个。
+  </div>
+  {{end}}
+</section>
+
+<section class="card">
+  {{if .Tunnels}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>名称</th><th>类型</th><th>访问地址</th><th>设备</th><th></th></tr>
+      </thead>
+      <tbody>
+      {{range .Tunnels}}
+        <tr>
+          <td>{{.Tunnel.Name}}</td>
+          <td><span class="pill">{{.TypeLabel}}</span></td>
+          <td class="mono">
+            {{if .ShareURL}}
+              <span data-copy="{{.ShareURL}}" title="点击复制">{{.ShareURL}}</span>
+            {{else}}
+              <span class="muted">—</span>
+            {{end}}
+          </td>
+          <td>
+            {{if .DeviceName}}{{.DeviceName}}{{else}}<span class="muted">未绑定</span>{{end}}
+          </td>
+          <td class="right">
+            {{if $.Devices}}
+            <form method="post" action="/tunnels/{{.Tunnel.ID}}/bind" class="inline">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <select name="device_id" onchange="this.form.submit()" class="mini">
+                <option value="0">解绑</option>
+                {{range $.Devices}}
+                <option value="{{.ID}}" {{if and $.Tunnel.DeviceID (eq $.Tunnel.DeviceID .ID)}}selected{{end}}>{{.Name}}</option>
+                {{end}}
+              </select>
+            </form>
+            {{end}}
+            <form method="post" action="/tunnels/{{.Tunnel.ID}}/delete" class="inline"
+                  data-confirm="确定删除这条隧道？">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button class="btn danger sm" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">还没有隧道。</p>
+  {{end}}
+</section>
+
+<script>
+function ldTypeChange() {
+    var type = document.getElementById('type').value;
+    var isDomain = type === 'http' || type === 'https';
+    var isPlainHTTP = type === 'http';
+
+    document.getElementById('remote-port-field').hidden = isDomain;
+    document.getElementById('domain-field').hidden = !isDomain;
+    document.getElementById('http-extra').hidden = !isDomain;
+
+    // 路径路由与 Host 重写只对 http 有效：https 是 SNI 直通，
+    // frps 看不到加密流量里的路径和请求头
+    document.getElementById('locations-field').hidden = !isPlainHTTP;
+    document.getElementById('host-header-field').hidden = !isPlainHTTP;
+
+    var hint = document.getElementById('type-hint');
+    hint.hidden = !isDomain;
+
+    if (type === 'http') {
+        hint.textContent = 'HTTP 隧道由 frps 在 vhostHTTPPort 上按 Host 头分流，本地跑普通 HTTP 即可。';
+    } else if (type === 'https') {
+        hint.textContent = 'HTTPS 隧道按 SNI 直通 TLS，不做解密：本地服务必须自己跑 HTTPS，'
+            + '证书要与访问域名一致，否则浏览器会报证书错误。';
+    }
+}
+if (document.getElementById('type')) { ldTypeChange(); }
+</script>
+{{end}}

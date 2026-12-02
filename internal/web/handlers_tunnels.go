@@ -1,0 +1,609 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/frpc"
+	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+)
+
+var (
+	tunnelNamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
+	domainPattern     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+)
+
+// tunnelsPage 展示当前用户的隧道与创建表单。
+func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := userFrom(r)
+
+	list, err := s.tunnels.ListByUser(ctx, user.ID)
+	if err != nil {
+		s.log.Error("读取隧道失败", "err", err)
+		http.Error(w, "读取隧道失败", http.StatusInternalServerError)
+
+		return
+	}
+
+	nodes, err := s.nodes.ListVisible(ctx, s.groups.LevelOf(ctx, user.GroupName))
+	if err != nil {
+		s.log.Error("读取节点失败", "err", err)
+	}
+
+	nodeByID := map[int64]*store.Node{}
+	nodeRows := make([]map[string]any, 0, len(nodes))
+
+	for _, n := range nodes {
+		nodeByID[n.ID] = n
+		nodeRows = append(nodeRows, map[string]any{
+			"ID":     n.ID,
+			"Name":   n.Name,
+			"Types":  strings.Join(n.Types(), ","),
+			"HTTP":   n.VhostHTTPPort > 0,
+			"HTTPS":  n.VhostHTTPSPort > 0,
+		})
+	}
+
+	devices, err := s.devices.ListByUser(ctx, user.ID)
+	if err != nil {
+		s.log.Error("读取设备失败", "err", err)
+	}
+
+	deviceRows := make([]map[string]any, 0, len(devices))
+
+	for _, d := range devices {
+		deviceRows = append(deviceRows, map[string]any{
+			"ID":     d.ID,
+			"Name":   d.Name,
+			"Online": d.Online(90),
+		})
+	}
+
+	rows := make([]map[string]any, 0, len(list))
+
+	for _, t := range list {
+		var share string
+
+		if n, ok := nodeByID[t.NodeID]; ok {
+			share = n.ShareURL(t)
+		}
+
+		deviceName := ""
+
+		if t.DeviceID != nil {
+			for _, d := range devices {
+				if d.ID == *t.DeviceID {
+					deviceName = d.Name
+				}
+			}
+		}
+
+		rows = append(rows, map[string]any{
+			"Tunnel":     t,
+			"ShareURL":   share,
+			"DeviceName": deviceName,
+			"TypeLabel":  strings.ToUpper(t.Type),
+			"Bound":      t.Bound(),
+		})
+	}
+
+	d := s.newPage(w, r, "隧道", "tunnels")
+	d["Tunnels"] = rows
+	d["Nodes"] = nodeRows
+	d["Devices"] = deviceRows
+	d["Count"] = len(list)
+	d["Limit"] = user.TunnelLimit
+	d["CanCreate"] = user.CanCreateTunnel(len(list))
+	d["DomainSuffix"] = s.settings.Get("tunnel.domain_suffix")
+	d["Approved"] = user.Active()
+
+	s.render(w, r, http.StatusOK, "tunnels", d)
+}
+
+// tunnelCreate 新建隧道。
+func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "表单格式错误", http.StatusBadRequest)
+
+		return
+	}
+
+	if !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期，请刷新页面重试", http.StatusForbidden)
+
+		return
+	}
+
+	ctx := r.Context()
+	user := userFrom(r)
+
+	fail := func(msg string) {
+		setFlash(w, flashErr, msg)
+		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+	}
+
+	if !user.Active() {
+		fail("账号尚未放行，暂时不能创建隧道")
+
+		return
+	}
+
+	count, err := s.tunnels.CountByUser(ctx, user.ID)
+	if err != nil {
+		s.log.Error("统计隧道失败", "err", err)
+		fail("服务器内部错误")
+
+		return
+	}
+
+	if !user.CanCreateTunnel(count) {
+		fail(fmt.Sprintf("隧道数量已达上限（%d 条）", user.TunnelLimit))
+
+		return
+	}
+
+	typ := strings.TrimSpace(r.PostFormValue("type"))
+
+	if !s.typeAllowed(ctx, typ) {
+		fail("不支持的隧道类型")
+
+		return
+	}
+
+	nodeID, _ := strconv.ParseInt(r.PostFormValue("node_id"), 10, 64)
+
+	node, err := s.nodes.Find(ctx, nodeID)
+	if err != nil || !node.Enabled {
+		fail("所选节点不可用")
+
+		return
+	}
+
+	if !node.Supports(typ) {
+		fail(fmt.Sprintf("该节点不支持 %s 隧道", strings.ToUpper(typ)))
+
+		return
+	}
+
+	if s.groups.LevelOf(ctx, user.GroupName) > node.MaxLevel {
+		fail("你的用户组不能使用该节点")
+
+		return
+	}
+
+	name := strings.TrimSpace(r.PostFormValue("name"))
+
+	if !tunnelNamePattern.MatchString(name) {
+		fail("隧道名称需为 3–32 位字母、数字或下划线")
+
+		return
+	}
+
+	taken, err := s.tunnels.NameTaken(ctx, user.ID, name, 0)
+	if err != nil {
+		s.log.Error("检查隧道名失败", "err", err)
+		fail("服务器内部错误")
+
+		return
+	}
+
+	if taken {
+		fail("已存在同名隧道")
+
+		return
+	}
+
+	localPort := atoiOr(r.PostFormValue("local_port"), 0)
+	if localPort < 1 || localPort > 65535 {
+		fail("本地端口必须在 1–65535 之间")
+
+		return
+	}
+
+	localIP := strings.TrimSpace(r.PostFormValue("local_ip"))
+	if localIP == "" {
+		localIP = "127.0.0.1"
+	}
+
+	tunnel := &store.Tunnel{
+		UserID:         user.ID,
+		NodeID:         node.ID,
+		Name:           name,
+		Type:           typ,
+		LocalIP:        localIP,
+		LocalPort:      localPort,
+		UseEncryption:  r.PostFormValue("use_encryption") == "1",
+		UseCompression: r.PostFormValue("use_compression") == "1",
+		Enabled:        true,
+	}
+
+	// 绑定设备
+	if v := strings.TrimSpace(r.PostFormValue("device_id")); v != "" && v != "0" {
+		deviceID, err := strconv.ParseInt(v, 10, 64)
+		if err == nil {
+			dev, derr := s.devices.Find(ctx, deviceID)
+
+			if derr == nil && dev.UserID == user.ID {
+				tunnel.DeviceID = &deviceID
+			}
+		}
+	}
+
+	// 需要一个挂起的隧道对象来做域名与端口校验
+	if err := s.assignEndpoint(ctx, r, user, node, tunnel); err != nil {
+		fail(err.Error())
+
+		return
+	}
+
+	if _, err := s.tunnels.Create(ctx, tunnel); err != nil {
+		s.log.Error("创建隧道失败", "err", err)
+		fail("创建失败，域名或端口可能已被占用")
+
+		return
+	}
+
+	// 通知设备重新拉配置
+	s.notifyDevice(tunnel.DeviceID)
+
+	setFlash(w, flashOK, "隧道已创建")
+	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+}
+
+// tunnelDelete 删除隧道。
+func (s *Server) tunnelDelete(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	ctx := r.Context()
+	user := userFrom(r)
+
+	tunnel, err := s.tunnels.Find(ctx, id)
+	if err != nil || tunnel.UserID != user.ID {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	if err := s.tunnels.Delete(ctx, id); err != nil {
+		s.log.Error("删除隧道失败", "err", err)
+		setFlash(w, flashErr, "删除失败")
+
+		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+
+		return
+	}
+
+	s.notifyDevice(tunnel.DeviceID)
+
+	setFlash(w, flashOK, "隧道已删除")
+	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+}
+
+// tunnelBind 把隧道绑定到某台设备，或解绑。
+func (s *Server) tunnelBind(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	ctx := r.Context()
+	user := userFrom(r)
+
+	tunnel, err := s.tunnels.Find(ctx, id)
+	if err != nil || tunnel.UserID != user.ID {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	var target *int64
+
+	if v := strings.TrimSpace(r.PostFormValue("device_id")); v != "" && v != "0" {
+		deviceID, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		dev, derr := s.devices.Find(ctx, deviceID)
+		if derr != nil || dev.UserID != user.ID {
+			setFlash(w, flashErr, "设备不存在")
+			http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+
+			return
+		}
+
+		target = &deviceID
+	}
+
+	// 一条隧道只能在一台设备上运行，换绑时旧设备也要通知
+	old := tunnel.DeviceID
+
+	if err := s.tunnels.Bind(ctx, id, target); err != nil {
+		s.log.Error("绑定隧道失败", "err", err)
+		setFlash(w, flashErr, "绑定失败")
+
+		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+
+		return
+	}
+
+	s.notifyDevice(old)
+	s.notifyDevice(target)
+
+	msg := "已解绑"
+	if target != nil {
+		msg = "已绑定到设备"
+	}
+
+	setFlash(w, flashOK, msg)
+	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+}
+
+// assignEndpoint 为隧道分配远端端口或域名。
+//
+// 规则：
+//   - tcp/udp 必须有远端端口，留空则从节点端口池里挑一个空闲的
+//   - http/https 必须有域名，留空则按后缀自动生成
+func (s *Server) assignEndpoint(ctx context.Context, r *http.Request, user *store.User, node *store.Node, t *store.Tunnel) error {
+	if store.NeedsRemotePort(t.Type) {
+		raw := strings.TrimSpace(r.PostFormValue("remote_port"))
+		port := atoiOr(raw, 0)
+
+		if port == 0 {
+			auto, err := s.pickFreePort(ctx, node)
+			if err != nil {
+				return err
+			}
+
+			port = auto
+		}
+
+		if port < 1 || port > 65535 {
+			return errText("远程端口必须在 1–65535 之间")
+		}
+
+		if !portInRanges(port, node.AllowPorts) {
+			return errText(fmt.Sprintf("该节点的可用端口范围是 %s", node.AllowPorts))
+		}
+
+		taken, err := s.tunnels.PortTaken(ctx, node.ID, port, 0)
+		if err != nil {
+			return errText("检查端口占用失败")
+		}
+
+		if taken {
+			return errText("该远程端口已被其他隧道占用")
+		}
+
+		t.RemotePort = &port
+
+		return nil
+	}
+
+	if !store.NeedsDomain(t.Type) {
+		return nil
+	}
+
+	domain := store.NormalizeDomain(r.PostFormValue("domain"))
+	suffix := store.NormalizeDomain(s.settings.Get("tunnel.domain_suffix"))
+
+	if domain == "" {
+		if suffix == "" {
+			return errText("请填写域名（管理员可在设置里配置自动分配后缀）")
+		}
+
+		generated, err := s.generateDomain(ctx, node, suffix)
+		if err != nil {
+			return err
+		}
+
+		domain = generated
+	}
+
+	if !domainPattern.MatchString(domain) {
+		return errText("域名格式不正确")
+	}
+
+	if len(domain) > 191 {
+		return errText("域名过长")
+	}
+
+	if suffix != "" && !strings.HasSuffix(domain, "."+suffix) {
+		return errText(fmt.Sprintf("域名必须以 .%s 结尾", suffix))
+	}
+
+	taken, err := s.tunnels.DomainTaken(ctx, node.ID, domain, 0)
+	if err != nil {
+		return errText("检查域名占用失败")
+	}
+
+	if taken {
+		return errText("该域名已被其他隧道占用")
+	}
+
+	t.Domain = &domain
+
+	// 只有 http 支持路径路由与 Host 重写
+	if store.SupportsLocations(t.Type) {
+		if v := strings.TrimSpace(r.PostFormValue("locations")); v != "" {
+			if len(v) > 255 {
+				return errText("URL 路由不能超过 255 个字符")
+			}
+
+			t.Locations = &v
+		}
+	}
+
+	if store.SupportsHostHeader(t.Type) {
+		if v := strings.TrimSpace(r.PostFormValue("host_header")); v != "" {
+			if len(v) > 191 {
+				return errText("Host 重写不能超过 191 个字符")
+			}
+
+			t.HostHeader = &v
+		}
+	}
+
+	return nil
+}
+
+// pickFreePort 在节点允许的端口范围里挑一个空闲端口。
+func (s *Server) pickFreePort(ctx context.Context, node *store.Node) (int, error) {
+	used, err := s.tunnels.UsedPorts(ctx, node.ID)
+	if err != nil {
+		return 0, errText("读取已用端口失败")
+	}
+
+	ranges := parseRanges(node.AllowPorts)
+
+	for _, rg := range ranges {
+		for p := rg[0]; p <= rg[1]; p++ {
+			if !used[p] {
+				return p, nil
+			}
+		}
+	}
+
+	return 0, errText("该节点没有空闲端口了")
+}
+
+// generateDomain 自动生成一个未被占用的子域名。
+func (s *Server) generateDomain(ctx context.Context, node *store.Node, suffix string) (string, error) {
+	n := s.settings.Int("tunnel.subdomain_length", 6)
+
+	if n < 4 {
+		n = 4
+	}
+
+	if n > 32 {
+		n = 32
+	}
+
+	for attempt := 0; attempt < 8; attempt++ {
+		candidate := randomString(n/2) + suffix
+		candidate = strings.ToLower(strings.ReplaceAll(candidate, "_", ""))
+
+		if len(candidate) > 191 {
+			continue
+		}
+
+		taken, err := s.tunnels.DomainTaken(ctx, node.ID, candidate, 0)
+		if err != nil {
+			return "", errText("检查域名占用失败")
+		}
+
+		if !taken {
+			return candidate, nil
+		}
+	}
+
+	return "", errText("自动分配域名失败，请手动填写")
+}
+
+// typeAllowed 判断类型是否在管理员允许的集合里。
+func (s *Server) typeAllowed(ctx context.Context, typ string) bool {
+	raw := s.settings.GetDefault("tunnel.allowed_types", "tcp,udp,http,https")
+
+	for _, v := range strings.Split(raw, ",") {
+		if strings.TrimSpace(v) == typ {
+			return true
+		}
+	}
+
+	return false
+}
+
+// notifyDevice 通知某台设备配置有变化，让它重新拉取。
+func (s *Server) notifyDevice(deviceID *int64) {
+	if deviceID == nil || s.hub == nil {
+		return
+	}
+
+	if !s.hub.Online(*deviceID) {
+		// 设备不在线：下次心跳时会比对配置版本，不需要额外处理
+		return
+	}
+
+	if ev, err := newRefreshEvent(); err == nil {
+		s.hub.Publish(*deviceID, ev)
+	}
+}
+
+// ---- 端口范围工具 ----
+
+// parseRanges 把 "30000-39999,40001" 解析成 [起,止] 列表。
+func parseRanges(spec string) [][2]int {
+	var out [][2]int
+
+	for _, part := range strings.Split(spec, ",") {
+		part = strings.TrimSpace(part)
+
+		if part == "" {
+			continue
+		}
+
+		if lo, hi, ok := strings.Cut(part, "-"); ok {
+			start, err1 := strconv.Atoi(strings.TrimSpace(lo))
+			end, err2 := strconv.Atoi(strings.TrimSpace(hi))
+
+			if err1 == nil && err2 == nil && start >= 1 && end <= 65535 && start <= end {
+				out = append(out, [2]int{start, end})
+			}
+
+			continue
+		}
+
+		if single, err := strconv.Atoi(part); err == nil && single >= 1 && single <= 65535 {
+			out = append(out, [2]int{single, single})
+		}
+	}
+
+	return out
+}
+
+// portInRanges 判断端口是否落在允许范围内。
+func portInRanges(port int, spec string) bool {
+	for _, rg := range parseRanges(spec) {
+		if port >= rg[0] && port <= rg[1] {
+			return true
+		}
+	}
+
+	return false
+}
+
+// newRefreshEvent 生成一条「配置已变更」事件。
+func newRefreshEvent() (hub.Event, error) {
+	return hub.NewEvent(hub.TypeRefresh, map[string]any{"reason": "tunnel-changed"})
+}
+
+var _ = errors.Is
+var _ = frpc.Build

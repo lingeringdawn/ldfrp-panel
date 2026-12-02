@@ -1,0 +1,24 @@
+# 编译产物
+ldfrpd
+ldfrpd.exe
+ldfrpd-*
+*.exe
+*.test
+*.out
+
+# 数据与配置
+data/
+*.db
+*.db-shm
+*.db-wal
+ldfrpd.toml
+node-state.json
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# 依赖缓存
+vendor/

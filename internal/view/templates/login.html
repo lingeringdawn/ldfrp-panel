@@ -1,0 +1,27 @@
+{{define "content"}}
+<section class="card narrow">
+  <h1 class="card-title">登录</h1>
+  <p class="hint">使用你的面板账号登录。</p>
+
+  <form method="post" action="/login" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <label class="field">
+      <span>账号或邮箱</span>
+      <input name="identifier" autocomplete="username" required autofocus
+             value="{{.Identifier}}" maxlength="190">
+    </label>
+
+    <label class="field">
+      <span>密码</span>
+      <input name="password" type="password" autocomplete="current-password" required maxlength="200">
+    </label>
+
+    <button class="btn primary block" type="submit">登录</button>
+  </form>
+
+  {{if .RegistrationOpen}}
+  <p class="hint center">还没有账号？<a href="/register">注册一个</a></p>
+  {{end}}
+</section>
+{{end}}

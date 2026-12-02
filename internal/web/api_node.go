@@ -1,0 +1,205 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/node"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+)
+
+// 节点与控制台之间的协议。
+//
+// 方向是节点主动连控制台，所以节点不需要开放任何管理端口：
+//
+//	POST /api/node/register   用部署令牌换取长期密钥
+//	POST /api/node/heartbeat  定期上报状态并领取配置
+//
+// 两个接口都不走会话认证，靠令牌 / 节点密钥识别身份。
+
+// registerRequest 是节点首次启动时提交的信息。
+type registerRequest struct {
+	Token    string `json:"token"`
+	Hostname string `json:"hostname"`
+	Version  string `json:"version"`
+}
+
+// registerResponse 把密钥和初始配置一次交给节点。
+type registerResponse struct {
+	OK      bool       `json:"ok"`
+	Message string     `json:"message,omitempty"`
+	NodeID  int64      `json:"node_id,omitempty"`
+	NodeKey string     `json:"node_key,omitempty"`
+	Config  *node.Spec `json:"config,omitempty"`
+	// TLS 是隧道域名证书，多节点时由控制台统一签发
+	TLS *node.Certificate `json:"tls,omitempty"`
+}
+
+// handleNodeRegister 处理节点注册。
+func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
+	var req registerRequest
+
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+
+	if err := dec.Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, registerResponse{Message: "请求体不是合法 JSON"})
+
+		return
+	}
+
+	ctx := r.Context()
+
+	// 令牌一次性：这里会顺手作废
+	name, err := s.deployTokens.Consume(ctx, strings.TrimSpace(req.Token))
+	if err != nil {
+		writeJSON(w, http.StatusUnauthorized, registerResponse{Message: err.Error()})
+
+		return
+	}
+
+	if name == "" {
+		name = "节点"
+	}
+
+	nodeKey := "ndk_" + randomString(24)
+	ip := clientIP(r)
+
+	// 先建记录再回填密钥：节点记录 ID 需要先有
+	// 新节点给一套能直接用的默认值：
+	// bind 7000 对外，vhost 8080 供 HTTP 隧道用。
+	// 管理员之后可以在节点页改。
+	n := &store.Node{
+		Name:          name,
+		IP:            ip,
+		BindPort:      7000,
+		VhostHTTPPort: 8080,
+		AllowPorts:    "30000-39999",
+		MaxLevel:      99,
+		Enabled:       true,
+	}
+
+	id, err := s.nodes.Create(ctx, n)
+	if err != nil {
+		s.log.Error("创建节点记录失败", "err", err)
+		writeJSON(w, http.StatusInternalServerError, registerResponse{Message: "服务器内部错误"})
+
+		return
+	}
+
+	if err := s.nodes.RegisterNode(ctx, id, nodeKey, req.Hostname, ip, req.Version); err != nil {
+		s.log.Error("保存节点密钥失败", "err", err)
+		writeJSON(w, http.StatusInternalServerError, registerResponse{Message: "服务器内部错误"})
+
+		return
+	}
+
+	// 首次注册就给一套默认配置，节点启动后即可工作
+	if _, err := s.nodes.BumpConfigVersion(ctx, id); err != nil {
+		s.log.Warn("设置配置版本失败", "err", err)
+	}
+
+	n.ID = id
+	n.NodeKey = nodeKey
+
+	s.log.Info("节点已注册", "name", name, "ip", ip, "hostname", req.Hostname)
+
+	// 顺手把隧道域名证书一起给节点，省一次往返
+	tlsCert, certErr := s.nodeCertificate(ctx)
+	if certErr != nil {
+		s.log.Warn("签发节点证书失败", "node", name, "err", certErr)
+	}
+
+	writeJSON(w, http.StatusOK, registerResponse{
+		OK:      true,
+		NodeID:  id,
+		NodeKey: nodeKey,
+		Config:  specOf(n, 1),
+		TLS:     tlsCert,
+	})
+}
+
+// heartbeatRequest 是节点每次心跳上报的状态。
+type heartbeatRequest struct {
+	FrpsRunning    bool   `json:"frps_running"`
+	AppliedVersion int    `json:"applied_version"`
+	Version        string `json:"version"`
+	Hostname       string `json:"hostname"`
+	// CertVersion 是节点已安装的证书版本，落后时控制台才重发
+	CertVersion int `json:"cert_version"`
+}
+
+// heartbeatResponse 要么什么都不用做，要么带回新配置。
+type heartbeatResponse struct {
+	OK      bool       `json:"ok"`
+	Message string     `json:"message,omitempty"`
+	Config  *node.Spec `json:"config,omitempty"`
+	TLS     *node.Certificate `json:"tls,omitempty"`
+}
+
+// handleNodeHeartbeat 处理节点心跳。
+//
+// 节点把「我当前生效的配置版本」带上来，控制台比对后决定要不要下发新的。
+// 这样配置只在真的要变时才传，心跳包本身很小。
+func (s *Server) handleNodeHeartbeat(w http.ResponseWriter, r *http.Request) {
+	key := bearerToken(r)
+
+	if key == "" {
+		writeJSON(w, http.StatusUnauthorized, heartbeatResponse{Message: "缺少节点密钥"})
+
+		return
+	}
+
+	ctx := r.Context()
+
+	n, err := s.nodes.NodeByKey(ctx, key)
+	if err != nil || n == nil {
+		writeJSON(w, http.StatusUnauthorized, heartbeatResponse{Message: "节点密钥无效"})
+
+		return
+	}
+
+	var req heartbeatRequest
+
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+
+	if err := dec.Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, heartbeatResponse{Message: "请求体不是合法 JSON"})
+
+		return
+	}
+
+	if err := s.nodes.TouchHeartbeat(ctx, n.ID, req.FrpsRunning, req.Version, req.AppliedVersion); err != nil {
+		s.log.Warn("记录心跳失败", "node", n.Name, "err", err)
+	}
+
+	resp := heartbeatResponse{OK: true}
+
+	// 配置版本落后才下发，正常情况下这一项是空的
+	if req.AppliedVersion < n.ConfigVersion {
+		resp.Config = specOf(n, n.ConfigVersion)
+	}
+
+	// 证书同理：只有节点装的版本和期望不一致时才传 PEM
+	if cert, err := s.nodeCertificate(ctx); err == nil && cert != nil && cert.Version != req.CertVersion {
+		resp.TLS = cert
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// writeJSON 输出 JSON 应答。
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// bearerToken 从 Authorization 头取令牌。
+func bearerToken(r *http.Request) string {
+	v := r.Header.Get("Authorization")
+
+	return strings.TrimSpace(strings.TrimPrefix(v, "Bearer "))
+}
+
+

@@ -1,0 +1,41 @@
+{{define "content"}}
+<section class="card narrow">
+  <h1 class="card-title">注册</h1>
+  <p class="hint">注册后可能需要管理员放行才能使用。</p>
+
+  <form method="post" action="/register" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <label class="field">
+      <span>账号</span>
+      <input name="username" autocomplete="username" required autofocus
+             pattern="[A-Za-z0-9_]{3,20}" maxlength="20"
+             value="{{.Form.username}}" title="3–20 位字母、数字或下划线">
+      <em class="hint">3–20 位字母、数字或下划线</em>
+    </label>
+
+    <label class="field">
+      <span>邮箱<span class="opt">（可选）</span></span>
+      <input name="email" type="email" autocomplete="email" maxlength="190"
+             value="{{.Form.email}}">
+    </label>
+
+    <label class="field">
+      <span>密码</span>
+      <input name="password" type="password" autocomplete="new-password" required
+             minlength="8" maxlength="200">
+      <em class="hint">至少 8 位</em>
+    </label>
+
+    <label class="field">
+      <span>确认密码</span>
+      <input name="password2" type="password" autocomplete="new-password" required
+             minlength="8" maxlength="200">
+    </label>
+
+    <button class="btn primary block" type="submit">创建账号</button>
+  </form>
+
+  <p class="hint center">已有账号？<a href="/login">直接登录</a></p>
+</section>
+{{end}}

@@ -1,0 +1,226 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+)
+
+// 节点安装脚本。
+//
+// 节点是有公网的机器（不然没法提供穿透服务），所以二进制直接从发布源下，
+// 不由控制台转一道：省带宽、省控制台在线依赖，也不存在「控制台是什么架构
+// 就只能给什么架构装」的限制。
+//
+// 控制台在这里只做一件事：把版本号和发布源地址填进脚本。
+
+// installScriptData 是喂给脚本模板的变量。
+type installScriptData struct {
+	Version string
+	Source  string
+}
+
+// installScript 输出节点安装脚本。
+//
+// 脚本不含机密：令牌由调用方通过参数传入，所以这个端点可以公开。
+func (s *Server) installScript(w http.ResponseWriter, r *http.Request) {
+	source := strings.TrimSpace(s.cfg.NodeSourceURL)
+	if source == "" {
+		source = defaultSourceURL
+	}
+
+	body := renderInstallScript(installScriptData{
+		Version: s.version,
+		Source:  source,
+	})
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+
+	_, _ = w.Write([]byte(body))
+}
+
+// defaultSourceURL 是默认发布源模板。
+//
+// 用 GitHub Releases：最通用，不依赖任何特定基础设施；
+// 自建镜像只要改 --node-source-url 一处。
+const defaultSourceURL = "https://github.com/lingeringdawn/ldfrp-panel/releases/download/v{version}/ldfrpd-{os}-{arch}"
+
+// renderInstallScript 把版本与发布源填进脚本。
+func renderInstallScript(d installScriptData) string {
+	out := nodeInstallScript
+	out = strings.ReplaceAll(out, "__VERSION__", d.Version)
+	out = strings.ReplaceAll(out, "__SOURCE__", d.Source)
+
+	return out
+}
+
+// nodeInstallScript 是 /install-node.sh 的内容。
+//
+// 目标是「一条命令把机器变成节点」：下载、装成服务、启动。
+// 不依赖包管理器，也不假设有 systemd。
+const nodeInstallScript = `#!/bin/sh
+# LDFRP 节点安装脚本
+#
+# 用法：
+#   curl -fsSL https://<控制台>/install-node.sh | sh -s -- --panel=<控制台> --token=<令牌>
+#
+# 做四件事：识别架构、下载二进制、写服务定义、启动。
+
+set -eu
+
+PANEL=""
+TOKEN=""
+ARCH_OVERRIDE=""
+SOURCE_OVERRIDE=""
+BIN_DIR="/usr/local/bin"
+
+# 由控制台在生成脚本时填入
+VERSION="__VERSION__"
+SOURCE="__SOURCE__"
+
+usage() {
+    echo "用法: $0 --panel=<控制台地址> --token=<部署令牌> [--arch=<架构>] [--source=<源>] [--bin-dir=<目录>]"
+    exit 1
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --panel=*)   PANEL="${arg#*=}" ;;
+        --token=*)   TOKEN="${arg#*=}" ;;
+        --bin-dir=*) BIN_DIR="${arg#*=}" ;;
+        --arch=*)    ARCH_OVERRIDE="${arg#*=}" ;;
+        --source=*)  SOURCE_OVERRIDE="${arg#*=}" ;;
+        -h|--help)   usage ;;
+        *)           echo "未知参数: $arg"; usage ;;
+    esac
+done
+
+[ -n "$PANEL" ] || usage
+[ -n "$TOKEN" ] || usage
+
+PANEL="${PANEL%/}"
+
+say()  { printf '\033[32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m警告:\033[0m %s\n' "$*"; }
+die()  { printf '\033[31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# ---- 环境检查 ----
+
+[ "$(id -u)" = "0" ] || die "需要 root 权限，请用 sudo 执行"
+
+case "$(uname -s)" in
+    Linux) OS="linux" ;;
+    *) die "目前只支持 Linux" ;;
+esac
+
+if [ -n "$ARCH_OVERRIDE" ]; then
+    # 控制台里显式选了架构：用它，不再自动检测
+    ARCH="$ARCH_OVERRIDE"
+    say "使用指定的架构 $ARCH"
+else
+    ARCH="$(uname -m)"
+    case "$ARCH" in
+        x86_64|amd64)  ARCH="amd64" ;;
+        aarch64|arm64) ARCH="arm64" ;;
+        armv7l|armv7)  ARCH="arm" ;;
+        armv6l)        ARCH="armv6" ;;
+        *) die "不支持的架构: $ARCH" ;;
+    esac
+fi
+
+say "系统 $OS/$ARCH，版本 $VERSION"
+
+# ---- 下载 ----
+
+# 控制台指定了源就用它覆盖脚本里的默认值
+if [ -n "$SOURCE_OVERRIDE" ]; then
+    SOURCE="$SOURCE_OVERRIDE"
+fi
+
+# 没写占位符的源当作直链，原样使用
+case "$SOURCE" in
+    *"{arch}"*|*"{os}"*|*"{version}"*)
+        URL="$(printf '%s' "$SOURCE" | sed -e "s/{os}/$OS/g" -e "s/{arch}/$ARCH/g" -e "s/{version}/$VERSION/g")"
+        ;;
+    *) URL="$SOURCE" ;;
+esac
+
+say "下载 $URL"
+
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+
+if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 --connect-timeout 15 --progress-bar "$URL" -o "$TMP" \
+        || die "下载失败，请检查网络或发布源地址"
+elif command -v wget >/dev/null 2>&1; then
+    wget -O "$TMP" "$URL" || die "下载失败，请检查网络或发布源地址"
+else
+    die "系统里没有 curl 也没有 wget"
+fi
+
+[ -s "$TMP" ] || die "下载到的文件是空的"
+chmod 0755 "$TMP"
+
+# 先试跑一次：架构不匹配在这里就能发现，而不是等服务起不来
+if ! "$TMP" --version >/dev/null 2>&1; then
+    die "下载的程序无法在本机运行（架构 $ARCH 可能不对）"
+fi
+
+mkdir -p "$BIN_DIR"
+mv "$TMP" "$BIN_DIR/ldfrpd"
+trap - EXIT
+
+say "已安装 $BIN_DIR/ldfrpd"
+
+# ---- 服务 ----
+
+if [ -d /run/systemd/system ]; then
+    say "注册 systemd 服务…"
+
+    cat > /etc/systemd/system/ldfrpd-node.service <<EOF
+[Unit]
+Description=LDFRP Node
+Documentation=$PANEL
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable ldfrpd-node >/dev/null 2>&1 || true
+    systemctl restart ldfrpd-node
+
+    sleep 2
+
+    if systemctl is-active --quiet ldfrpd-node; then
+        say "服务已启动"
+        echo
+        echo "  查看状态  systemctl status ldfrpd-node"
+        echo "  查看日志  journalctl -u ldfrpd-node -f"
+    else
+        warn "服务启动失败，最近的日志："
+        journalctl -u ldfrpd-node -n 20 --no-pager || true
+        exit 1
+    fi
+else
+    warn "没有 systemd，请自行托管这条命令："
+    echo
+    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN"
+    echo
+fi
+
+echo
+say "完成。回到控制台的「节点」页，30 秒内应该能看到它上线。"
+`
+

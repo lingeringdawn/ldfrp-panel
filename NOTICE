@@ -1,0 +1,31 @@
+LingeringDawn Frp Panel
+Copyright (c) 2026 LingeringDawn. All rights reserved.
+
+本软件采用「严格非商业许可」，全文见 LICENSE：
+允许自用、修改与免费分发，禁止任何商业使用。
+
+This project is distributed under a strict non-commercial license.
+See LICENSE for the full terms: personal use, modification and free
+redistribution are permitted; commercial use is prohibited.
+
+
+功能参考
+--------
+功能集合（多用户 frp 隧道、按用户流量统计、每日签到、OAuth 账号绑定）
+参考了 SakuraPanel（https://github.com/ZeroDream-CN/SakuraPanel，
+"Sakura License"，Copyright (c) 2020 ZeroDream）的设计思路。
+
+独立性
+------
+本仓库不包含 SakuraPanel 的任何源代码、注释、类名、文件布局、
+数据库结构或资源包。所有 PHP 代码、SQL 与模板均为本项目重新编写。
+唯一共享的是 HTTP 接口约定（frpc 配置载荷与回环回调地址），
+属于功能性接口而非代码表达。
+
+
+第三方组件
+----------
+Bootstrap 5 在运行时从 CDN 加载，遵循其原有的 MIT 许可。
+本仓库不内嵌任何第三方代码。
+
+本许可仅约束本仓库自身的代码。第三方组件仍受各自许可约束。
