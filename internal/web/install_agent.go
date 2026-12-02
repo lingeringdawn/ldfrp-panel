@@ -143,16 +143,67 @@ esac
 # ---- 先配对一次，确认能连上 ----
 
 say "正在配对…"
-if "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --pair-code "$PAIR_CODE" \
+if timeout 60 "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --pair-code "$PAIR_CODE" \
         --data "$HOME/.ldfrp" --once-pair 2>&1 | tail -3; then
     say "配对成功"
 else
     die "配对失败，请确认配对码是否过期、控制台地址是否可达"
 fi
 
-# ---- 用户级服务 ----
+# ---- 注册成服务 ----
+#
+# 三种情况分开处理，不能一律调 systemctl --user：
+#   root              用系统级服务（root 本来就没有 user session）
+#   普通用户 + 有会话  用 systemd --user（注销后靠 linger 继续跑）
+#   其他              nohup 后台跑，并给出开机自启的提示
+#
+# 关键在于「判断」本身也要带超时：没有 user session 时
+# systemctl --user 会一直等 dbus，把整个脚本卡死。
 
-if [ "$OS" = "linux" ] && [ -d /run/systemd/system ]; then
+has_user_session() {
+    [ -d /run/systemd/system ] || return 1
+    [ -n "${XDG_RUNTIME_DIR:-}" ] || return 1
+    timeout 3 systemctl --user show-environment >/dev/null 2>&1
+}
+
+install_system_service() {
+    say "注册系统服务（当前是 root）…"
+
+    cat > /etc/systemd/system/ldfrpd-agent.service <<EOF
+[Unit]
+Description=LDFRP Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=$BIN_DIR/ldfrpd --mode agent --panel-url=$PANEL --data=$HOME/.ldfrp
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable ldfrpd-agent >/dev/null 2>&1 || true
+    systemctl restart ldfrpd-agent
+
+    sleep 2
+
+    if systemctl is-active --quiet ldfrpd-agent; then
+        say "服务已启动"
+        echo
+        echo "  查看状态  systemctl status ldfrpd-agent"
+        echo "  查看日志  journalctl -u ldfrpd-agent -f"
+    else
+        warn "服务启动失败："
+        journalctl -u ldfrpd-agent -n 15 --no-pager 2>/dev/null || true
+        return 1
+    fi
+}
+
+install_user_service() {
     say "注册 systemd 用户服务…"
 
     mkdir -p "$HOME/.config/systemd/user"
@@ -172,27 +223,51 @@ RestartSec=10s
 WantedBy=default.target
 EOF
 
-    systemctl --user daemon-reload
-    systemctl --user enable ldfrpd-agent >/dev/null 2>&1 || true
-    systemctl --user restart ldfrpd-agent
+    timeout 10 systemctl --user daemon-reload
+    timeout 10 systemctl --user enable ldfrpd-agent >/dev/null 2>&1 || true
+    timeout 10 systemctl --user restart ldfrpd-agent
 
     # 没登录时也让服务跑起来
-    loginctl enable-linger "$(id -un)" 2>/dev/null || \
-        warn "没能启用 linger，注销后服务会停止。可用 sudo loginctl enable-linger $(id -un) 修正"
+    timeout 10 loginctl enable-linger "$(id -un)" 2>/dev/null || \
+        warn "没能启用 linger，注销后服务会停止。可执行 sudo loginctl enable-linger $(id -un) 修正"
 
     sleep 2
 
-    if systemctl --user is-active --quiet ldfrpd-agent; then
+    if timeout 5 systemctl --user is-active --quiet ldfrpd-agent; then
         say "服务已启动"
         echo
         echo "  查看状态  systemctl --user status ldfrpd-agent"
         echo "  查看日志  journalctl --user -u ldfrpd-agent -f"
     else
         warn "服务启动失败："
-        journalctl --user -u ldfrpd-agent -n 15 --no-pager 2>/dev/null || true
+        timeout 5 journalctl --user -u ldfrpd-agent -n 15 --no-pager 2>/dev/null || true
+        return 1
     fi
+}
 
-elif [ "$OS" = "darwin" ]; then
+install_nohup() {
+    warn "没有可用的服务管理器，改为后台运行"
+
+    mkdir -p "$HOME/.ldfrp"
+
+    nohup "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --data "$HOME/.ldfrp" \
+        >> "$HOME/.ldfrp/agent.log" 2>&1 &
+
+    sleep 2
+
+    if pgrep -f "ldfrpd --mode agent" >/dev/null 2>&1; then
+        say "已在后台启动"
+        echo
+        echo "  日志      tail -f $HOME/.ldfrp/agent.log"
+        echo "  开机自启  把下面一行加进 crontab -e（@reboot）："
+        echo "            $BIN_DIR/ldfrpd --mode agent --panel-url=$PANEL --data $HOME/.ldfrp"
+    else
+        warn "启动失败，见 $HOME/.ldfrp/agent.log"
+        return 1
+    fi
+}
+
+if [ "$OS" = "darwin" ]; then
     say "注册 launchd 服务…"
 
     PLIST="$HOME/Library/LaunchAgents/com.ldfrp.agent.plist"
@@ -226,11 +301,16 @@ EOF
     echo
     echo "  查看状态  launchctl list | grep ldfrp"
     echo "  查看日志  tail -f $HOME/.ldfrp/agent.log"
+
+elif [ "$(id -u)" = "0" ]; then
+    # root 没有 user session，直接装系统服务
+    install_system_service || install_nohup
+
+elif has_user_session; then
+    install_user_service || install_nohup
+
 else
-    warn "没有可用的服务管理器，请手动后台运行："
-    echo
-    echo "  $BIN_DIR/ldfrpd --mode agent --panel-url=$PANEL --data $HOME/.ldfrp &"
-    echo
+    install_nohup
 fi
 
 echo
