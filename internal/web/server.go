@@ -137,6 +137,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /devices", s.requireSetup(s.devicesPage))
 	s.mux.HandleFunc("POST /devices/pair", s.requireSetup(s.devicePairCreate))
 	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireSetup(s.deviceDelete))
+	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireSetup(s.deviceUpgrade))
+	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireSetup(s.deviceRebind))
 	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireSetup(s.deviceRevoke))
 
 	// 隧道

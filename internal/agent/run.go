@@ -36,6 +36,15 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		state = &State{}
 	}
 
+	// 强制重新绑定：丢掉旧身份，用新令牌换一套。
+	// 旧设备记录留在面板上不动，由用户决定要不要删。
+	if cfg.ForcePair && state.Paired() {
+		log.Info("按 --force-pair 丢弃本地身份", "old_device_id", state.DeviceID)
+
+		machineID := state.MachineID
+		state = &State{MachineID: machineID}
+	}
+
 	if state.MachineID == "" {
 		state.MachineID = MachineID(cfg.DataDir)
 	}

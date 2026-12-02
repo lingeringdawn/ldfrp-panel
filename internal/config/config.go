@@ -79,6 +79,12 @@ type Config struct {
 	// DeviceToken 是客户端首次绑定用的令牌。
 	DeviceToken string
 
+	// ForcePair 表示忽略本地已有身份，强制用令牌重新绑定。
+	//
+	// 场景：用户换了账号、令牌泄露要换，或者设备记录在面板上被删了
+	// 而本地还留着旧身份。
+	ForcePair bool
+
 	// OncePair 表示绑定成功后立即退出。
 	//
 	// 安装脚本用它先验证令牌有效，再去注册服务——
@@ -214,6 +220,7 @@ func Load(args []string) (*Config, error) {
 		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
 
 		oncePair   = fs.Bool("once-pair", false, "绑定成功后立即退出")
+		forcePair  = fs.Bool("force-pair", false, "忽略本地已有身份，强制重新绑定")
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
@@ -261,6 +268,7 @@ func Load(args []string) (*Config, error) {
 		NodeStatus: *nodeStat,
 		DeviceToken: strings.TrimSpace(*tokenFlag),
 		OncePair:   *oncePair,
+		ForcePair:  *forcePair,
 
 		BindPort:       *bindPort,
 		VhostHTTPPort:  *vhostHTTP,

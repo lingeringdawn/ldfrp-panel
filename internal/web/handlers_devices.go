@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
 // 设备页与令牌。
@@ -41,17 +43,28 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 			n = len(ts)
 		}
 
-		rows = append(rows, map[string]any{"Device": d, "Tunnels": n})
+		rows = append(rows, map[string]any{
+			"Device": d,
+			"Tunnels": n,
+			"Online":   d.Online(store.NodeOnlineWindow),
+			"Revoked":  d.RevokedAt != nil,
+			"LastSeen": humanAgo(d.LastSeenAt),
+			// 客户端版本落后于面板时提示更新
+			"Outdated": d.AgentVersion != "" && d.AgentVersion != s.version,
+		})
 	}
 
 	d := s.newPage(w, r, "设备", "devices")
-	d["Rows"] = rows
+	d["Devices"] = rows
+	d["Count"] = len(rows)
 	d["Token"] = user.FrpUser
 	d["PanelURL"] = s.publicURL(r)
 
-	// 刚生成的安装命令：生成完直接显示，只显示这一次
+	// 刚生成的命令：生成完直接显示，只显示这一次
 	if cmd := r.URL.Query().Get("cmd"); cmd != "" {
 		d["AgentCommand"] = cmd
+		d["CommandTitle"] = r.URL.Query().Get("title")
+		d["CommandHint"] = r.URL.Query().Get("hint")
 	}
 
 	limit := s.deviceLimit(r)
@@ -158,6 +171,91 @@ func (s *Server) deviceDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/devices", http.StatusSeeOther)
+}
+
+// deviceUpgrade 生成「只更新程序、保留身份」的命令。
+//
+// 不消耗令牌：升级换个二进制就行，身份本来就在本机。
+func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	user := userFrom(r)
+
+	if dev, err := s.devices.Find(r.Context(), id); err != nil || dev.UserID != user.ID {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	base := s.publicURL(r)
+	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base + " --upgrade"
+
+	q := url.Values{}
+	q.Set("cmd", cmd)
+	q.Set("title", "在这台设备上执行，更新客户端")
+	q.Set("hint", "保留现有绑定，只替换程序并重启服务。不会消耗令牌。")
+
+	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
+}
+
+// deviceRebind 生成「换一套身份」的命令。
+//
+// 需要新令牌：本地身份会被丢弃，用新令牌重新换一套。
+func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	ctx := r.Context()
+	user := userFrom(r)
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	dev, err := s.devices.Find(ctx, id)
+	if err != nil || dev.UserID != user.ID {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	token, _, err := s.deviceTokens.Create(ctx, user.ID, dev.Name)
+	if err != nil {
+		s.log.Error("生成设备令牌失败", "err", err)
+		setFlash(w, flashErr, "生成失败")
+
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+
+		return
+	}
+
+	base := s.publicURL(r)
+	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base +
+		" --token=" + token + " --rebind"
+
+	q := url.Values{}
+	q.Set("cmd", cmd)
+	q.Set("title", "在这台设备上执行，重新绑定")
+	q.Set("hint", "会丢弃本机现有身份，用新令牌重新换一套。程序不重新下载，只重连。")
+
+	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
 
 // deviceRevoke 吊销设备的令牌，设备需要重新绑定。

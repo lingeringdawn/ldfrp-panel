@@ -43,13 +43,23 @@ set -eu
 PANEL=""
 TOKEN=""
 BIN_DIR="$HOME/.local/bin"
+UPGRADE=0
+REBIND=0
 
 VERSION="__VERSION__"
 SOURCE="__SOURCE__"
 
 usage() {
     cat <<"EOF"
-用法: install-agent.sh --panel=<控制台> --token=<令牌> [选项]
+用法:
+  # 首次安装 / 绑定新设备
+  install-agent.sh --panel=<控制台> --token=<令牌>
+
+  # 只更新程序（保留身份，适合装了旧版本）
+  install-agent.sh --panel=<控制台> --upgrade
+
+  # 只换绑定（程序不动，换一套身份）
+  install-agent.sh --panel=<控制台> --token=<令牌> --rebind
 
 选项:
   --bin-dir=<目录>   安装目录，默认 ~/.local/bin
@@ -64,13 +74,23 @@ for arg in "$@"; do
         --panel=*)     PANEL="${arg#*=}" ;;
         --token=*)      TOKEN="${arg#*=}" ;;
         --bin-dir=*)   BIN_DIR="${arg#*=}" ;;
+        --upgrade)     UPGRADE=1 ;;
+        --rebind)      REBIND=1 ;;
         -h|--help)     usage ;;
         *)             echo "未知参数: $arg"; usage ;;
     esac
 done
 
 [ -n "$PANEL" ] || usage
-[ -n "$TOKEN" ] || usage
+
+# 参数组合校验：升级模式不需要令牌，绑定模式必须有
+if [ "$UPGRADE" = "0" ] && [ -z "$TOKEN" ]; then
+    usage
+fi
+
+if [ "$UPGRADE" = "1" ] && [ "$REBIND" = "1" ]; then
+    die "--upgrade 和 --rebind 不能一起用：一个是保留身份换程序，一个是保留程序换身份"
+fi
 
 PANEL="${PANEL%/}"
 
@@ -94,6 +114,30 @@ case "$ARCH" in
 esac
 
 say "系统 $OS/$ARCH，版本 $VERSION"
+
+# ---- 先停掉旧实例 ----
+#
+# 升级和重绑都是「替换现有安装」，不先停会出现两个进程抢同一份状态文件，
+# 表现为「更新完了但还在跑旧版本」。
+
+stop_existing() {
+    if [ "$OS" = "linux" ]; then
+        timeout 10 systemctl stop ldfrpd-agent >/dev/null 2>&1 || true
+        timeout 10 systemctl --user stop ldfrpd-agent >/dev/null 2>&1 || true
+    fi
+
+    # 兜底：手动跑起来的进程
+    if command -v pkill >/dev/null 2>&1; then
+        pkill -f "ldfrpd --mode agent" >/dev/null 2>&1 || true
+    fi
+
+    sleep 1
+}
+
+if [ -f "$BIN_DIR/ldfrpd" ] || [ -f "$HOME/.ldfrp/agent-state.json" ]; then
+    say "停止现有实例…"
+    stop_existing
+fi
 
 # ---- 下载 ----
 
@@ -140,14 +184,40 @@ case ":$PATH:" in
     *) warn "$BIN_DIR 不在 PATH 里，建议加进 ~/.profile 或 ~/.zshrc" ;;
 esac
 
-# ---- 先绑定一次，确认能连上 ----
+# ---- 绑定 ----
+#
+# 两种模式，对身份的处理正好相反：
+#   --upgrade  保留本地身份，只换程序（装了旧版本时用）
+#   --rebind   丢掉本地身份，用新令牌重来（换了账号、或者面板上删过设备）
 
-say "正在绑定…"
-if timeout 60 "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --token "$TOKEN" \
-        --data "$HOME/.ldfrp" --once-pair 2>&1 | tail -3; then
-    say "绑定成功"
+DATA_DIR="$HOME/.ldfrp"
+
+if [ "$UPGRADE" = "1" ]; then
+    if [ ! -f "$DATA_DIR/agent-state.json" ]; then
+        die "本机还没有绑定过设备，--upgrade 需要已有身份。首次安装请用 --token"
+    fi
+
+    say "保留现有身份，只更新程序"
 else
-    die "绑定失败，请确认令牌是否过期、控制台地址是否可达"
+    if [ "$REBIND" = "1" ]; then
+        say "正在重新绑定（会丢弃本地已有身份）…"
+        FORCE="--force-pair"
+    else
+        if [ -f "$DATA_DIR/agent-state.json" ]; then
+            warn "本机已经绑定过。要换绑定请加 --rebind，只更新程序请用 --upgrade"
+            die "已存在绑定，未做任何改动"
+        fi
+
+        say "正在绑定…"
+        FORCE=""
+    fi
+
+    if timeout 60 "$BIN_DIR/ldfrpd" --mode agent --panel-url "$PANEL" --token "$TOKEN" \
+            --data "$DATA_DIR" --once-pair $FORCE 2>&1 | tail -3; then
+        say "绑定成功"
+    else
+        die "绑定失败，请确认令牌是否过期、控制台地址是否可达"
+    fi
 fi
 
 # ---- 注册成服务 ----
