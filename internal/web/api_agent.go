@@ -225,7 +225,7 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 取这台设备上的隧道
-	list, err := s.tunnels.ListByDevice(ctx, dev.ID, user.ID)
+	list, err := s.tunnels.ListByDevice(ctx, user.ID, dev.ID)
 	if err != nil {
 		s.log.Error("读取设备隧道失败", "err", err)
 	}
@@ -272,7 +272,7 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 // nodeForDevice 找出设备该连哪个节点。
 func (s *Server) nodeForDevice(ctx context.Context, deviceID int64, user *store.User) *store.Node {
-	list, err := s.tunnels.ListByDevice(ctx, deviceID, user.ID)
+	list, err := s.tunnels.ListByDevice(ctx, user.ID, deviceID)
 	if err != nil {
 		return nil
 	}

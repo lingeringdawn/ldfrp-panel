@@ -115,6 +115,10 @@ func (r *Tunnels) ListByUser(ctx context.Context, userID int64) ([]*Tunnel, erro
 }
 
 // ListByDevice 返回某台设备上启用的隧道，生成 frpc 配置时用。
+// ListByDevice 返回某台设备上的启用隧道。
+//
+// 注意参数顺序是 userID 在前：两个都是 int64，传反了编译器发现不了，
+// 症状是「隧道明明绑了却查不到」。调用时建议写具名注释。
 func (r *Tunnels) ListByDevice(ctx context.Context, userID, deviceID int64) ([]*Tunnel, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT `+tunnelColumns+` FROM tunnels

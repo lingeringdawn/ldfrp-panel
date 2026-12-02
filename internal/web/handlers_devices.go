@@ -27,7 +27,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	for _, d := range list {
 		tunnels := 0
 
-		if ts, err := s.tunnels.ListByDevice(ctx, d.ID, user.ID); err == nil {
+		if ts, err := s.tunnels.ListByDevice(ctx, user.ID, d.ID); err == nil {
 			tunnels = len(ts)
 		}
 
@@ -148,7 +148,7 @@ func (s *Server) deviceDelete(w http.ResponseWriter, r *http.Request) {
 
 	// 设备上还有隧道时先拦住：直接删会让隧道变成孤儿，
 	// 用户还得去隧道页一条条解绑
-	if ts, err := s.tunnels.ListByDevice(ctx, id, user.ID); err == nil && len(ts) > 0 {
+	if ts, err := s.tunnels.ListByDevice(ctx, user.ID, id); err == nil && len(ts) > 0 {
 		setFlash(w, flashErr, "该设备上还有隧道，请先在隧道页解绑")
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 
