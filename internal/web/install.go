@@ -208,7 +208,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN$PORTS
+# 显式指定数据目录：systemd 系统服务没有 $HOME，
+# 让程序自己推会失败
+ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp$PORTS
 Restart=always
 RestartSec=5s
 NoNewPrivileges=true
@@ -237,7 +239,7 @@ EOF
 else
     warn "没有 systemd，请自行托管这条命令："
     echo
-    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN$PORTS"
+    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp$PORTS"
     echo
 fi
 

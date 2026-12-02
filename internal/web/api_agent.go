@@ -264,7 +264,7 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, agentHeartbeatResp{
 		OK:            true,
-		ConfigVersion: configVersionOf(tunnels),
+		ConfigVersion: configVersionOf(node, tunnels),
 		Node:          node,
 		Tunnels:       tunnels,
 	})
@@ -292,12 +292,17 @@ func (s *Server) nodeForDevice(ctx context.Context, deviceID int64, user *store.
 	return nodes[0]
 }
 
-// configVersionOf 用隧道集合算一个版本号。
+// configVersionOf 用「节点 + 隧道」算一个版本号。
 //
 // 内容变了版本就变，客户端据此决定要不要重建 frpc。
-// 比维护一个自增字段简单，也不会出现「改了但版本没加」的情况。
-func configVersionOf(tunnels []AgentTunnel) int {
+// 必须把节点信息也算进去：节点地址或端口改了，隧道没变，
+// 客户端也得重新连——否则它会一直连旧地址。
+func configVersionOf(node *AgentNode, tunnels []AgentTunnel) int {
 	v := 17
+
+	if node != nil {
+		v = v*31 + len(node.Addr) + node.BindPort + len(node.FrpToken)
+	}
 
 	for _, t := range tunnels {
 		v = v*31 + len(t.Name) + t.LocalPort + t.RemotePort

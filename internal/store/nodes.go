@@ -251,13 +251,14 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 			name = ?, ip = ?, bind_port = ?, vhost_http_port = ?, vhost_https_port = ?,
 			allow_ports = ?, frp_token = ?, max_level = ?, enabled = ?,
 			public_http_port = ?, public_https_port = ?,
+			public_ip = ?,
 			entry_http_port = ?, entry_https_port = ?,
 			config_version = config_version + 1
 		WHERE id = ?
 	`,
 		n.Name, n.IP, n.BindPort, n.VhostHTTPPort, n.VhostHTTPSPort,
 		n.AllowPorts, n.FrpToken, n.MaxLevel, boolInt(n.Enabled),
-		n.PublicHTTPPort, n.PublicHTTPSPort,
+		n.PublicHTTPPort, n.PublicHTTPSPort, n.PublicIP,
 		entryOrDefault(n.EntryHTTPPort, 80), entryOrDefault(n.EntryHTTPSPort, 443),
 		n.ID)
 
@@ -279,30 +280,29 @@ func (r *Nodes) Delete(ctx context.Context, id int64) error {
 // 否则用 vhost 端口，非标准时带上。
 func (n *Node) ShareURL(t *Tunnel) string {
 	if NeedsRemotePort(t.Type) {
-		if t.RemotePort == nil || n.IP == "" {
+		if t.RemotePort == nil {
 			return ""
 		}
 
-		return fmt.Sprintf("%s:%d", n.IP, *t.RemotePort)
+		return fmt.Sprintf("%s:%d", n.Address(), *t.RemotePort)
 	}
 
 	if t.Domain == nil || *t.Domain == "" {
 		return ""
 	}
 
-	scheme := "http"
-	port := n.VhostHTTPPort
-	standard := 80
+	// 隧道对外走的是节点的「入口」端口，不是 frps 的 vhost 端口。
+	// vhost 只监听 127.0.0.1，由入口反代过去，用户碰不到。
+	scheme, port, standard := "http", n.EntryHTTPPort, 80
 
 	if t.Type == TypeHTTPS {
-		scheme = "https"
-		port = n.VhostHTTPSPort
-		standard = 443
+		scheme, port, standard = "https", n.EntryHTTPSPort, 443
+	}
 
-		if n.PublicHTTPSPort > 0 {
-			port = n.PublicHTTPSPort
-		}
-	} else if n.PublicHTTPPort > 0 {
+	// 节点前面若还有一层反代（nginx 之类），用它暴露的端口
+	if t.Type == TypeHTTPS && n.PublicHTTPSPort > 0 {
+		port = n.PublicHTTPSPort
+	} else if t.Type != TypeHTTPS && n.PublicHTTPPort > 0 {
 		port = n.PublicHTTPPort
 	}
 

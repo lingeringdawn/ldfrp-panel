@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -149,6 +150,23 @@ func normalizeMode(v string, legacyNode bool) string {
 	}
 }
 
+// defaultDataDir 挑一个可用的默认数据目录。
+//
+// 优先用户主目录；systemd 系统服务没有 $HOME，这时退到
+// /var/lib/ldfrp（Linux）。节点安装脚本会显式传 --data，
+// 这条回退主要防止有人手写单元文件时踩坑。
+func defaultDataDir() string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".ldfrp")
+	}
+
+	if runtime.GOOS == "linux" {
+		return "/var/lib/ldfrp"
+	}
+
+	return filepath.Join(os.TempDir(), "ldfrp")
+}
+
 // DBPath 返回 SQLite 文件路径。
 func (c *Config) DBPath() string {
 	return filepath.Join(c.DataDir, "ldfrp.db")
@@ -260,12 +278,7 @@ func Load(args []string) (*Config, error) {
 	}
 
 	if cfg.DataDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, fmt.Errorf("无法确定用户主目录：%w", err)
-		}
-
-		cfg.DataDir = filepath.Join(home, ".ldfrp")
+		cfg.DataDir = defaultDataDir()
 	}
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
