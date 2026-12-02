@@ -80,7 +80,15 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		}
 	}
 
-	client := NewClient(cfg.PanelURL, version)
+	// 同机部署时把面板地址换成本机回环：云厂商的 hairpin NAT
+	// 会让「连自己的公网 IP」直接超时
+	panelURL := EffectivePanelURL(ctx, cfg.PanelURL)
+	if panelURL != cfg.PanelURL {
+		log.Info("检测到同机部署，改用本机回环连接控制台",
+			"原地址", cfg.PanelURL, "实际", panelURL)
+	}
+
+	client := NewClient(panelURL, version)
 
 	host, _ := os.Hostname()
 

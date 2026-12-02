@@ -36,6 +36,9 @@ func NewClient(baseURL, version string) *Client {
 
 // RegisterRequest 是注册请求体。
 type RegisterRequest struct {
+	// PublicIP 是节点自己探测到的公网地址。
+	// 控制台优先用它：同机部署时 RemoteAddr 是 127.0.0.1，没法用。
+	PublicIP string `json:"public_ip,omitempty"`
 	Token    string `json:"token"`
 	Hostname string `json:"hostname"`
 	Version  string `json:"version"`
@@ -105,6 +108,9 @@ func (c *Client) Register(ctx context.Context, token, hostname string, ports *Po
 		Hostname: hostname,
 		Version:  c.version,
 		Ports:    ports,
+		// 注册前探一次自己的公网地址：控制台看到的 RemoteAddr
+		// 在同机部署时是 127.0.0.1，在 NAT 后面是内网地址，都用不了
+		PublicIP: DetectPublicIP(ctx),
 	})
 	if err != nil {
 		return nil, err

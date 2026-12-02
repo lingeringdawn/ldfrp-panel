@@ -26,6 +26,9 @@ type registerRequest struct {
 	Version  string `json:"version"`
 	// Ports 是部署时指定的端口，控制台按它建记录
 	Ports *node.PortChoice `json:"ports"`
+
+	// PublicIP 是节点自己探测的公网地址，优先于 RemoteAddr
+	PublicIP string `json:"public_ip"`
 }
 
 // registerResponse 把密钥和初始配置一次交给节点。
@@ -66,7 +69,15 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	nodeKey := "ndk_" + randomString(24)
+
+	// 节点自己探到的公网地址优先。
+	//
+	// RemoteAddr 有两种情况不可用：同机部署时是 127.0.0.1，
+	// NAT 后面是内网地址。两种都会让下发给客户端的地址连不上。
 	ip := clientIP(r)
+	if node.IsPublicIP(req.PublicIP) {
+		ip = req.PublicIP
+	}
 
 	// 先建记录再回填密钥：节点记录 ID 需要先有
 	// 新节点给一套能直接用的默认值，部署时指定的端口优先：
