@@ -1,0 +1,83 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">用户</h2>
+      <p class="hint" style="margin:2px 0 0">共 {{.Count}} 个账号</p>
+    </div>
+  </div>
+
+  {{if .Users}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>用户名</th><th>用户组</th><th>状态</th><th>隧道</th><th>流量</th><th></th></tr>
+      </thead>
+      <tbody>
+      {{range .Users}}
+        <tr>
+          <td>
+            {{.User.Username}}
+            {{if .User.Email}}<br><span class="hint" style="font-size:11.5px">{{.User.Email}}</span>{{end}}
+          </td>
+          <td><span class="pill">{{.User.GroupName}}</span></td>
+          <td>
+            {{if .User.Active}}<span class="pill ok">正常</span>
+            {{else if eq .User.Status "pending"}}<span class="pill warn">待审核</span>
+            {{else}}<span class="pill off">已禁用</span>{{end}}
+            {{if .Over}}<span class="pill warn">超额</span>{{end}}
+          </td>
+          <td>{{.Tunnels}}{{if ge .Limit 0}} / {{.Limit}}{{end}}</td>
+          <td>
+            {{.User.TrafficUsedMB}} MB
+            {{if gt .User.TrafficLimitMB 0}} / {{.User.TrafficLimitMB}} MB{{end}}
+          </td>
+          <td class="right">
+            <button class="btn ghost sm" type="button"
+                    onclick="document.getElementById('u-{{.User.ID}}').hidden = !document.getElementById('u-{{.User.ID}}').hidden">
+              编辑
+            </button>
+            <form method="post" action="/admin/users/{{.User.ID}}/reset" class="inline"
+                  data-confirm="把该用户当月流量清零？">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button class="btn ghost sm" type="submit">重置流量</button>
+            </form>
+          </td>
+        </tr>
+        <tr id="u-{{.User.ID}}" hidden>
+          <td colspan="6">
+            <form method="post" action="/admin/users/{{.User.ID}}/update" class="form">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <div class="row2">
+                <label class="field">
+                  <span>用户组</span>
+                  <select name="group">
+                    {{range $.Groups}}
+                    <option value="{{.}}" {{if eq . $.User.GroupName}}selected{{end}}>{{.}}</option>
+                    {{end}}
+                  </select>
+                  <em class="hint">切换后会套用该组的配额</em>
+                </label>
+                <label class="field">
+                  <span>状态</span>
+                  <select name="status">
+                    <option value="active" {{if eq .User.Status "active"}}selected{{end}}>正常</option>
+                    <option value="pending" {{if eq .User.Status "pending"}}selected{{end}}>待审核</option>
+                    <option value="disabled" {{if eq .User.Status "disabled"}}selected{{end}}>禁用</option>
+                  </select>
+                  <em class="hint">禁用后该用户立即掉线</em>
+                </label>
+              </div>
+              <button class="btn primary" type="submit">保存</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">还没有用户。</p>
+  {{end}}
+</section>
+{{end}}

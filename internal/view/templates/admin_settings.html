@@ -1,0 +1,72 @@
+{{define "content"}}
+<section class="card">
+  <h2 class="card-title">站点设置</h2>
+
+  <form method="post" action="/admin/settings" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <h3 class="card-title" style="font-size:14px;margin-top:4px">基本</h3>
+    <div class="row2">
+      <label class="field">
+        <span>站点名称</span>
+        <input name="site.name" value="{{index .Settings "site.name"}}" maxlength="64">
+        <em class="hint">显示在页面标题和导航上</em>
+      </label>
+      <label class="field">
+        <span>隧道域名后缀</span>
+        <input name="tunnel.domain_suffix" value="{{index .Settings "tunnel.domain_suffix"}}" maxlength="191" placeholder="frp.example.com">
+        <em class="hint">HTTP/HTTPS 隧道按它分配子域名，控制台也按它签发证书</em>
+      </label>
+    </div>
+
+    <h3 class="card-title" style="font-size:14px;margin-top:16px">注册</h3>
+    <div class="checks" style="margin-bottom:10px">
+      <label class="check">
+        <input type="checkbox" name="registration.enabled" value="1" {{if eq (index .Settings "registration.enabled") "1"}}checked{{end}}>
+        <span>允许自助注册</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="registration.need_approval" value="1" {{if eq (index .Settings "registration.need_approval") "1"}}checked{{end}}>
+        <span>注册后需要管理员审核</span>
+      </label>
+    </div>
+
+    <h3 class="card-title" style="font-size:14px;margin-top:16px">隧道</h3>
+    <div class="row2">
+      <label class="field">
+        <span>允许的隧道类型</span>
+        <input name="tunnel.allowed_types" value="{{index .Settings "tunnel.allowed_types"}}" maxlength="64" placeholder="tcp,udp,http,https">
+        <em class="hint">逗号分隔</em>
+      </label>
+      <label class="field">
+        <span>自动生成子域名的长度</span>
+        <input name="tunnel.subdomain_length" type="number" min="4" max="32" value="{{index .Settings "tunnel.subdomain_length"}}">
+      </label>
+    </div>
+    <div class="row2">
+      <label class="field">
+        <span>端口下限</span>
+        <input name="tunnel.port_min" type="number" value="{{index .Settings "tunnel.port_min"}}">
+      </label>
+      <label class="field">
+        <span>端口上限</span>
+        <input name="tunnel.port_max" type="number" value="{{index .Settings "tunnel.port_max"}}">
+      </label>
+    </div>
+
+    <button class="btn primary" type="submit">保存设置</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2 class="card-title">证书</h2>
+  <p class="hint">
+    控制台会用本地 CA 给隧道域名签泛域名证书，下发给各个节点。
+    用户访问隧道时只需要导入一次根证书，所有节点都会是绿锁。
+  </p>
+  <p class="hint">
+    根证书位于数据目录下的 <code>certs/local-ca.crt</code>，
+    把它装进系统或浏览器即可。
+  </p>
+</section>
+{{end}}

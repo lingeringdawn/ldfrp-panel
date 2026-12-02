@@ -131,6 +131,20 @@ func (r *Groups) LevelOf(ctx context.Context, name string) int {
 
 // Create 新建组。
 func (r *Groups) Create(ctx context.Context, g *Group) (int64, error) {
+	// 调用方常常只关心配额，不填端口策略；这里兜底，
+	// 否则会撞上表里的 CHECK 约束。
+	if g.PortMode == "" {
+		g.PortMode = "random"
+	}
+
+	if g.PortMin <= 0 {
+		g.PortMin = 30000
+	}
+
+	if g.PortMax <= 0 {
+		g.PortMax = 39999
+	}
+
 	isAdmin := 0
 	if g.IsAdmin {
 		isAdmin = 1

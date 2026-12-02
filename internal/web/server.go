@@ -136,6 +136,16 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /nodes/{id}/toggle", s.requireAdmin(s.nodeToggle))
 	s.mux.HandleFunc("POST /nodes/{id}/delete", s.requireAdmin(s.nodeDelete))
 
+	// 管理后台
+	s.mux.HandleFunc("GET /admin/users", s.requireAdmin(s.adminUsersPage))
+	s.mux.HandleFunc("POST /admin/users/{id}/update", s.requireAdmin(s.adminUserUpdate))
+	s.mux.HandleFunc("POST /admin/users/{id}/reset", s.requireAdmin(s.adminUserResetTraffic))
+	s.mux.HandleFunc("GET /admin/groups", s.requireAdmin(s.adminGroupsPage))
+	s.mux.HandleFunc("POST /admin/groups", s.requireAdmin(s.adminGroupSave))
+	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))
+	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
+	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
+
 	// 节点协议：节点主动连控制台，不走会话认证
 	s.mux.HandleFunc("POST /api/node/register", s.handleNodeRegister)
 	s.mux.HandleFunc("POST /api/node/heartbeat", s.handleNodeHeartbeat)

@@ -29,8 +29,15 @@ type User struct {
 	UpdatedAt      string
 }
 
+// 账号状态取值。
+const (
+	StatusActive   = "active"
+	StatusPending  = "pending"
+	StatusDisabled = "disabled"
+)
+
 // Active 表示账号可以正常使用。
-func (u *User) Active() bool { return u.Status == "active" }
+func (u *User) Active() bool { return u.Status == StatusActive }
 
 // CanCreateTunnel 判断是否还有隧道额度。-1 表示不限。
 func (u *User) CanCreateTunnel(current int) bool {
@@ -113,6 +120,31 @@ func (r *Users) FindByFrpUser(ctx context.Context, frpUser string) (*User, error
 func (r *Users) FindBySSOSub(ctx context.Context, sub string) (*User, error) {
 	return scanUser(r.db.QueryRowContext(ctx,
 		`SELECT `+userColumns+` FROM users WHERE sso_sub = ?`, sub))
+}
+
+// List 返回全部用户，按 ID 倒序（新注册的在前）。
+//
+// 用户量可控，先全量返回；真需要分页时再加 limit/offset。
+func (r *Users) List(ctx context.Context) ([]*User, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+userColumns+` FROM users ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*User
+
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, u)
+	}
+
+	return out, rows.Err()
 }
 
 // Create 新建用户，返回主键。

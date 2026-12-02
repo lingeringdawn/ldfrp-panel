@@ -22,7 +22,9 @@
       <a href="/tunnels" {{if eq .Active "tunnels"}}class="on"{{end}}>隧道</a>
       <a href="/devices" {{if eq .Active "devices"}}class="on"{{end}}>设备</a>
       <a href="/nodes" {{if eq .Active "nodes"}}class="on"{{end}}>节点</a>
-      {{if .IsAdmin}}<a href="/admin" {{if eq .Active "admin"}}class="on"{{end}}>管理</a>{{end}}
+      {{if .IsAdmin}}<a href="/admin/users" {{if eq .Active "admin-users"}}class="on"{{end}}>用户</a>
+  <a href="/admin/groups" {{if eq .Active "admin-groups"}}class="on"{{end}}>用户组</a>
+  <a href="/admin/settings" {{if eq .Active "admin-settings"}}class="on"{{end}}>设置</a>{{end}}
     </nav>
 
     <div class="who">

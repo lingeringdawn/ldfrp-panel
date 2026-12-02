@@ -1,0 +1,127 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">用户组</h2>
+      <p class="hint" style="margin:2px 0 0">共 {{.Count}} 个组 · 配额在这里统一管理</p>
+    </div>
+    <button class="btn primary sm" onclick="document.getElementById('new-group').hidden = !document.getElementById('new-group').hidden">
+      新建用户组
+    </button>
+  </div>
+
+  <div id="new-group" hidden>
+    <form method="post" action="/admin/groups" class="form">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <div class="row3">
+        <label class="field">
+          <span>组名</span>
+          <input name="name" required pattern="[A-Za-z_][A-Za-z0-9_]{2,19}" maxlength="20" placeholder="vip">
+          <em class="hint">3–20 位字母、数字或下划线</em>
+        </label>
+        <label class="field">
+          <span>隧道上限<span class="opt">（-1 不限）</span></span>
+          <input name="tunnel_limit" type="number" value="5">
+        </label>
+        <label class="field">
+          <span>设备上限</span>
+          <input name="device_limit" type="number" value="3">
+        </label>
+      </div>
+      <div class="row3">
+        <label class="field">
+          <span>月流量 MB<span class="opt">（0 不限）</span></span>
+          <input name="traffic_limit_mb" type="number" value="1024">
+        </label>
+        <label class="field">
+          <span>可见节点等级<span class="opt">（越小越高级）</span></span>
+          <input name="level" type="number" value="10">
+        </label>
+      </div>
+      <button class="btn primary" type="submit">创建</button>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  {{if .Groups}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>组名</th><th>用户</th><th>隧道</th><th>设备</th><th>月流量</th><th>等级</th><th></th></tr>
+      </thead>
+      <tbody>
+      {{range .Groups}}
+        <tr>
+          <td>
+            {{.Group.Name}}
+            {{if .Admin}}<span class="pill">管理员</span>{{end}}
+          </td>
+          <td>{{.Users}}</td>
+          <td>{{if lt .Group.TunnelLimit 0}}不限{{else}}{{.Group.TunnelLimit}}{{end}}</td>
+          <td>{{.Group.DeviceLimit}}</td>
+          <td>{{if eq .Group.TrafficLimitMB 0}}不限{{else}}{{.Group.TrafficLimitMB}} MB{{end}}</td>
+          <td>{{.Group.Level}}</td>
+          <td class="right">
+            {{if not .Admin}}
+            <button class="btn ghost sm" type="button"
+                    onclick="document.getElementById('g-{{.Group.Name}}').hidden = !document.getElementById('g-{{.Group.Name}}').hidden">
+              编辑
+            </button>
+            <form method="post" action="/admin/groups/{{.Group.Name}}/delete" class="inline"
+                  data-confirm="确定删除用户组 {{.Group.Name}}？">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button class="btn danger sm" type="submit">删除</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{if not .Admin}}
+        <tr id="g-{{.Group.Name}}" hidden>
+          <td colspan="7">
+            <form method="post" action="/admin/groups" class="form">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="name" value="{{.Group.Name}}">
+              <div class="row3">
+                <label class="field">
+                  <span>隧道上限</span>
+                  <input name="tunnel_limit" type="number" value="{{.Group.TunnelLimit}}">
+                </label>
+                <label class="field">
+                  <span>设备上限</span>
+                  <input name="device_limit" type="number" value="{{.Group.DeviceLimit}}">
+                </label>
+                <label class="field">
+                  <span>月流量 MB</span>
+                  <input name="traffic_limit_mb" type="number" value="{{.Group.TrafficLimitMB}}">
+                </label>
+              </div>
+              <div class="row3">
+                <label class="field">
+                  <span>等级</span>
+                  <input name="level" type="number" value="{{.Group.Level}}">
+                </label>
+                <label class="field">
+                  <span>下行限速 Kbps<span class="opt">（0 不限）</span></span>
+                  <input name="outbound_kbps" type="number" value="{{.Group.OutboundKbps}}">
+                </label>
+                <label class="field">
+                  <span>上行限速 Kbps<span class="opt">（0 不限）</span></span>
+                  <input name="inbound_kbps" type="number" value="{{.Group.InboundKbps}}">
+                </label>
+              </div>
+              <p class="hint">改完只影响之后新建的用户；已有用户需要单独切换组才会套用新配额。</p>
+              <button class="btn primary" type="submit">保存</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">还没有用户组。</p>
+  {{end}}
+</section>
+{{end}}
