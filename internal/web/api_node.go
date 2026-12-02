@@ -42,6 +42,17 @@ type registerResponse struct {
 	TLS *node.Certificate `json:"tls,omitempty"`
 }
 
+// publicAddrField 决定节点记录里的「对外地址」。
+//
+// 只有确实是公网地址时才写：面板据此判断节点能不能对外服务。
+func publicAddrField(ip string, isPublic bool) string {
+	if isPublic {
+		return ip
+	}
+
+	return ""
+}
+
 // handleNodeRegister 处理节点注册。
 func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
@@ -72,12 +83,17 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 
 	// 节点自己探到的公网地址优先。
 	//
-	// RemoteAddr 有两种情况不可用：同机部署时是 127.0.0.1，
-	// NAT 后面是内网地址。两种都会让下发给客户端的地址连不上。
+	// 节点必须有公网地址：客户端要连它、用户要访问它的入口。
+	// 所以优先用节点自己探测的，其次用 RemoteAddr。
+	//
+	// 两个都不是公网地址时仍然建记录——但要记下来，
+	// 让面板明确显示「这个节点不可用」，而不是让它看起来正常。
 	ip := clientIP(r)
 	if node.IsPublicIP(req.PublicIP) {
 		ip = req.PublicIP
 	}
+
+	publicAddr := node.IsPublicIP(ip)
 
 	// 先建记录再回填密钥：节点记录 ID 需要先有
 	// 新节点给一套能直接用的默认值，部署时指定的端口优先：
@@ -86,6 +102,7 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 	n := &store.Node{
 		Name:           name,
 		IP:             ip,
+		PublicIP:       publicAddrField(ip, publicAddr),
 		BindPort:       7000,
 		VhostHTTPPort:  8080,
 		AllowPorts:     "30000-39999",
