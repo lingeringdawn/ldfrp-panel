@@ -541,7 +541,9 @@ func (s *Server) generateDomain(ctx context.Context, node *store.Node, suffix st
 	}
 
 	for attempt := 0; attempt < 8; attempt++ {
-		candidate := randomString(n/2) + suffix
+		// 必须补点号：suffix 是 "frp.example.com"，直接拼会得到
+		// "abc123frp.example.com"，后面按 "."+suffix 校验必然失败
+		candidate := randomString(n/2) + "." + suffix
 		candidate = strings.ToLower(strings.ReplaceAll(candidate, "_", ""))
 
 		if len(candidate) > 191 {
