@@ -29,7 +29,7 @@
       <label class="field">
         <span>设备名称</span>
         <input name="name" maxlength="32" placeholder="我的笔记本" value="设备">
-        <em class="hint">用于在列表里区分</em>
+        <em class="hint">只是方便你在列表里认出它</em>
       </label>
       <button class="btn primary" type="submit">生成安装命令</button>
     </form>
@@ -41,7 +41,7 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>名称</th><th>平台</th><th>状态</th><th>隧道</th><th>最后活跃</th><th></th></tr>
+        <tr><th>名称</th><th>系统</th><th>状态</th><th>隧道</th><th>最后联系</th><th></th></tr>
       </thead>
       <tbody>
       {{range .Devices}}
@@ -66,7 +66,7 @@
             {{if .Outdated}}
             <form method="post" action="/devices/{{.Device.ID}}/upgrade" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-              <button class="btn ghost sm" type="submit" title="保留身份，只换程序">更新</button>
+              <button class="btn ghost sm" type="submit" title="换成新版本，配置不变">更新</button>
             </form>
             {{end}}
             {{if not .Revoked}}
@@ -75,13 +75,13 @@
               <button class="btn ghost sm" type="submit" title="保留程序，换一套绑定">重绑</button>
             </form>
             <form method="post" action="/devices/{{.Device.ID}}/revoke" class="inline"
-                  data-confirm="撤销后这台设备将无法连接，需要重新绑定。确定？">
+                  data-confirm="撤销后这台设备立刻断开，需要重新添加才能再用。确定撤销？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn ghost sm" type="submit">撤销</button>
             </form>
             {{end}}
             <form method="post" action="/devices/{{.Device.ID}}/delete" class="inline"
-                  data-confirm="确定删除这台设备？">
+                  data-confirm="删除后这条记录消失，那台机器上的程序需要重新添加。确定删除？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn danger sm" type="submit">删除</button>
             </form>
@@ -99,15 +99,15 @@
 </section>
 
 <section class="card">
-  <h2 class="card-title">客户端</h2>
+  <h2 class="card-title">关于设备</h2>
   <p class="hint">
-    设备是跑在你机器上的 frpc 客户端。绑定后，你创建的隧道会分配给设备，
-    由它连到节点把流量转发进来。
+    设备就是你自己的那台机器。隧道跑在它上面，由它把访问请求接到你的服务。
+    一个账号可以绑定多台，每台各自独立运行。
   </p>
   <ul class="hint" style="margin:8px 0 0;padding-left:20px;line-height:1.9">
-    <li><strong>添加设备</strong> —— 全新安装，命令里带一次性令牌</li>
-    <li><strong>更新</strong> —— 已装旧版本，保留身份只换程序（不消耗令牌）</li>
-    <li><strong>重绑</strong> —— 保留程序，换一套身份（比如换了账号）</li>
+    <li><strong>添加设备</strong> —— 第一次接入用。拿到一条命令，在那台机器上执行即可。</li>
+    <li><strong>更新</strong> —— 这台机器的客户端有新版时出现。点一下拿到命令，执行后换成新版本，原来的配置不受影响。</li>
+    <li><strong>重绑</strong> —— 只换身份、不换程序。换了账号，或者这台机器在列表里被删过，就用它。</li>
   </ul>
 </section>
 {{end}}

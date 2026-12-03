@@ -29,22 +29,22 @@
         <label class="field">
           <span>类型</span>
           <select name="type" id="type" onchange="ldTypeChange()">
-            <option value="tcp">TCP — 按端口暴露</option>
-            <option value="udp">UDP — 按端口暴露</option>
-            <option value="http">HTTP — 按域名访问</option>
-            <option value="https">HTTPS — 按域名直通</option>
+            <option value="tcp">TCP — 用「地址:端口」访问，适合远程桌面、数据库</option>
+            <option value="udp">UDP — 用「地址:端口」访问，适合游戏、语音</option>
+            <option value="http">HTTP — 用网址访问，适合网页服务</option>
+            <option value="https">HTTPS — 用网址访问，且你的服务本身已是 https</option>
           </select>
         </label>
         <label class="field">
-          <span>隧道名称</span>
+          <span>给它起个名字</span>
           <input name="name" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" placeholder="my_service">
-          <em class="hint">3–32 位字母、数字或下划线</em>
+          <em class="hint">3–32 位，只能用字母、数字和下划线</em>
         </label>
       </div>
 
       <div class="row2">
         <label class="field">
-          <span>节点</span>
+          <span>经由哪个节点</span>
           <select name="node_id" required>
             {{range .Nodes}}
             <option value="{{.ID}}">{{.Name}}（{{.Types}}）</option>
@@ -52,41 +52,41 @@
           </select>
         </label>
         <label class="field">
-          <span>归属设备<span class="opt">（可选）</span></span>
+          <span>跑在哪台设备上<span class="opt">（可选）</span></span>
           <select name="device_id">
             <option value="0">暂不绑定</option>
             {{range .Devices}}
             <option value="{{.ID}}">{{.Name}}{{if .Online}}（在线）{{end}}</option>
             {{end}}
           </select>
-          <em class="hint">不绑定设备的隧道不会运行</em>
+          <em class="hint">没绑定设备的隧道不会真正工作，之后可以再绑</em>
         </label>
       </div>
 
       <div class="row3">
         <label class="field">
-          <span>本地地址</span>
+          <span>你服务的地址</span>
           <input name="local_ip" value="127.0.0.1" maxlength="64">
         </label>
         <label class="field">
-          <span>本地端口</span>
+          <span>你服务的端口</span>
           <input name="local_port" type="number" min="1" max="65535" required placeholder="8080">
         </label>
         <label class="field" id="remote-port-field">
-          <span>远程端口<span class="opt">（留空自动分配）</span></span>
+          <span>对外用的端口<span class="opt">（留空自动分配）</span></span>
           <input name="remote_port" type="number" min="1" max="65535">
         </label>
       </div>
 
       <label class="field" id="domain-field" hidden>
-        <span>域名<span class="opt">（留空自动分配）</span></span>
+        <span>对外用的域名<span class="opt">（留空自动分配）</span></span>
         <input name="domain" maxlength="191" placeholder="my.frp.example.com">
-        {{if .DomainSuffix}}<em class="hint">必须以 .{{.DomainSuffix}} 结尾</em>{{end}}
+        {{if .DomainSuffix}}<em class="hint">必须以 .{{.DomainSuffix}} 结尾，子域名自己起</em>{{end}}
       </label>
 
       <div class="row2" id="http-extra" hidden>
         <label class="field" id="locations-field">
-          <span>URL 路由<span class="opt">（可选）</span></span>
+          <span>只转发某个路径<span class="opt">（可选）</span></span>
           <input name="locations" maxlength="255" placeholder="/api">
         </label>
         <label class="field" id="host-header-field">
@@ -181,10 +181,10 @@ function ldTypeChange() {
     hint.hidden = !isDomain;
 
     if (type === 'http') {
-        hint.textContent = 'HTTP 隧道由 frps 在 vhostHTTPPort 上按 Host 头分流，本地跑普通 HTTP 即可。';
+        hint.textContent = '你机器上的服务跑普通 http 就行，访问者那边的 https 由节点处理。';
     } else if (type === 'https') {
-        hint.textContent = 'HTTPS 隧道按 SNI 直通 TLS，不做解密：本地服务必须自己跑 HTTPS，'
-            + '证书要与访问域名一致，否则浏览器会报证书错误。';
+        hint.textContent = '这条隧道只转发、不解密：你机器上的服务必须自己跑 https，'
+            + '而且证书要对得上访问用的域名，否则浏览器会报错。';
     }
 }
 if (document.getElementById('type')) { ldTypeChange(); }

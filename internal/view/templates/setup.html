@@ -2,12 +2,12 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <h2 class="card-title">{{if eq .Role "admin"}}部署引导{{else}}开始使用{{end}}</h2>
+      <h2 class="card-title">{{if eq .Role "admin"}}先把服务跑起来{{else}}开始使用{{end}}</h2>
       <p class="hint" style="margin:2px 0 0">
         {{if eq .Role "admin"}}
-        先把最基本的跑起来，再按需完善。标「必须」的做完才能进入面板。
+        下面几步做完，面板就能用了。之后还有几项可选配置，用得上再动。
         {{else}}
-        你的隧道跑在自己的机器上，先绑定一台设备就能开始。
+        隧道跑在你自己的机器上。先添加一台，就能开始建隧道了。
         {{end}}
       </p>
     </div>
@@ -24,13 +24,15 @@
         {{if and .Current (eq $.Role "admin") $.NodeCommand}}
         <div class="step-body-inner">
           <p class="hint" style="margin:0 0 6px">
-            在一台<strong>有公网 IP</strong> 的机器上执行下面这条命令。可以是另一台服务器，也可以就是当前这台
-            ——同机部署时记得避开已被占用的 80 / 443。
+            在一台<strong>有公网 IP</strong> 的机器上执行。可以是另一台服务器，也可以是当前这台
+            ——如果用当前这台，留意页面上给出的端口别和已有服务撞上。
           </p>
           <pre class="cmd" data-copy="{{$.NodeCommand}}">{{$.NodeCommand}}</pre>
-          <p class="hint" style="margin:8px 0 0" id="waiting">
-            等待节点上线…页面会自动刷新，不用手动操作。
+          <p class="hint" style="margin:8px 0 6px">
+            执行前，请先在云服务商的控制台放行这条命令会用到的端口。
+            节点上线后，这一页会自动继续，不用手动刷新。
           </p>
+          <p class="hint" style="margin:0" id="waiting">正在等待这台机器连上来…</p>
         </div>
         {{end}}
 
@@ -38,20 +40,21 @@
         <div class="step-body-inner">
           {{if $.AgentCommand}}
           <p class="hint" style="margin:0 0 6px">
-            在这台机器上执行。命令里已经带了绑定令牌，<strong>只显示这一次</strong>，10 分钟内有效。
+            在要接入的那台机器上执行。命令里已经包含这台设备的凭证，不需要另外填写。
+            <strong>只显示这一次</strong>，10 分钟内有效。
           </p>
           <p class="hint" style="margin:0 0 4px">Linux / macOS：</p>
           <pre class="cmd" data-copy="{{$.AgentCommand}}">{{$.AgentCommand}}</pre>
           <p class="hint" style="margin:8px 0 4px">Windows（PowerShell）：</p>
           <pre class="cmd" data-copy="{{$.WindowsCommand}}">{{$.WindowsCommand}}</pre>
-          <p class="hint" style="margin:8px 0 0" id="waiting">等待设备上线…页面会自动刷新。</p>
+          <p class="hint" style="margin:8px 0 0" id="waiting">正在等待这台设备连上来…</p>
           {{else}}
-          <p class="hint" style="margin:0 0 8px">点下面的按钮拿到安装命令，粘贴到目标机器执行即可。</p>
+          <p class="hint" style="margin:0 0 8px">点下面的按钮，会生成一条命令。把它粘贴到那台机器上执行即可。</p>
           <form method="post" action="/devices/pair" style="margin-top:8px">
             <input type="hidden" name="_csrf" value="{{$.CSRF}}">
             <input type="hidden" name="name" value="我的设备">
             <input type="hidden" name="from" value="setup">
-            <button class="btn" type="submit">获取安装命令</button>
+            <button class="btn" type="submit">生成安装命令</button>
           </form>
           {{end}}
         </div>

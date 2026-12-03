@@ -95,15 +95,15 @@ func (s *Server) adminSetup(ctx context.Context, v *setupView) error {
 	nodeDone := online > 0
 
 	v.Steps = []setupStep{
-		{Num: 1, Title: "管理员账号", Why: "已经完成", Done: true},
+		{Num: 1, Title: "管理员账号", Why: "用来管理这台控制台", Done: true},
 		{
 			Num:     2,
-			Title:   "添加节点",
-			Why:     "控制台只负责管理。真正转发流量的是节点，没有节点隧道无法工作。",
+			Title:   "添加一台节点",
+			Why:     "节点是真正把访问请求转给你的那台机器。没有它，隧道建了也通不了。",
 			Done:    nodeDone,
 			Current: !nodeDone,
 		},
-		{Num: 3, Title: "开始使用", Why: "节点就绪后即可创建隧道", Done: nodeDone},
+		{Num: 3, Title: "开始使用", Why: "节点连上后就能建隧道了", Done: nodeDone},
 	}
 
 	v.AllDone = nodeDone
@@ -114,28 +114,28 @@ func (s *Server) adminSetup(ctx context.Context, v *setupView) error {
 	v.Optional = []optionalItem{
 		{
 			Title:  "配置隧道域名",
-			Detail: "想做 HTTP / HTTPS 隧道（用域名访问）就需要。只用 TCP / UDP 隧道可以跳过。",
+			Detail: "想用域名访问服务时需要它。只用端口访问（TCP / UDP）可以跳过。",
 			Link:   "/admin/settings",
 			Action: "去配置",
 			Done:   tunnelDomain != "",
 		},
 		{
 			Title:  "导入根证书",
-			Detail: "让浏览器地址栏变成绿锁。不导入也能用，只是每次都会警告。",
+			Detail: "导入后浏览器不再提示「不安全」。不导也能正常访问，只是每次都要手动跳过警告。",
 			Link:   "/ca.crt",
 			Action: "下载根证书",
 			Done:   false,
 		},
 		{
 			Title:  "创建用户",
-			Detail: "给别人分配账号。自己单独用的话不需要。",
+			Detail: "把账号分给别人用。只自己用就不需要。",
 			Link:   "/admin/users",
 			Action: "管理用户",
 			Done:   false,
 		},
 		{
-			Title:  "设置流量配额",
-			Detail: "限制某个用户组每月可用流量，超额自动断开隧道。",
+			Title:  "限制流量",
+			Detail: "给一组用户设每月可用流量上限，超过后隧道自动暂停，下个月恢复。",
 			Link:   "/admin/groups",
 			Action: "管理用户组",
 			Done:   false,
@@ -157,15 +157,15 @@ func (s *Server) userSetup(ctx context.Context, v *setupView, user *store.User) 
 	v.Steps = []setupStep{
 		{
 			Num:     1,
-			Title:   "绑定一台设备",
-			Why:     "隧道跑在你自己那台机器上。面板需要先知道是哪台机器，才能把配置发过去。",
+			Title:   "添加一台设备",
+			Why:     "隧道跑在你自己的机器上。先把这台机器登记进来，它才知道要往哪送流量。",
 			Done:    hasDevice,
 			Current: !hasDevice,
 		},
 		{
 			Num:     2,
 			Title:   "创建隧道",
-			Why:     "告诉面板你要把哪个本地端口暴露出去。",
+			Why:     "选一个你机器上的端口，把它对外开放。",
 			Done:    false,
 			Current: hasDevice,
 		},
@@ -175,15 +175,15 @@ func (s *Server) userSetup(ctx context.Context, v *setupView, user *store.User) 
 
 	v.Optional = []optionalItem{
 		{
-			Title:  "用面板自己的客户端",
-			Detail: "一条命令装好，开机自启，不用自己配 frpc。已经会用 frpc 的话可以跳过。",
+			Title:  "用我们提供的客户端",
+			Detail: "一条命令装好，开机自动运行，不用自己写配置。已经自己在跑别的穿透工具可以跳过。",
 			Link:   "/devices",
 			Action: "去设备页",
 			Done:   hasDevice,
 		},
 		{
-			Title:  "了解怎么访问",
-			Detail: "隧道建好后，面板会给出完整地址。HTTP 隧道通常是这样：https://<子域名>:<端口>",
+			Title:  "怎么访问建好的隧道",
+			Detail: "隧道建好后，面板会在列表里给出完整地址，直接点开或复制即可。",
 			Link:   "/tunnels",
 			Action: "看隧道列表",
 			Done:   false,

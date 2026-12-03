@@ -43,7 +43,7 @@ func newProber(dataDir string) *prober {
 func (p *prober) checkDataDir() {
 	if p.dataDir == "" {
 		p.add(diag.Check{
-			ID: "node-data-dir", Title: "节点数据目录", Level: diag.LevelFail,
+			ID: "node-data-dir", Title: "节点的存放位置", Level: diag.LevelFail,
 			Detail: "没有确定的数据目录",
 			Cause:  "systemd 系统服务没有 $HOME，程序无法推断默认路径",
 			Fix:    []string{"启动时加 --data /var/lib/ldfrp", "安装脚本已默认传入，若是手写单元文件请补上"},
@@ -56,9 +56,9 @@ func (p *prober) checkDataDir() {
 
 	if err := os.WriteFile(probe, []byte("ok"), 0o600); err != nil {
 		p.add(diag.Check{
-			ID: "node-data-dir", Title: "节点数据目录", Level: diag.LevelFail,
-			Detail: fmt.Sprintf("%s 不可写：%v", p.dataDir, err),
-			Cause:  "目录不存在、权限不足，或磁盘只读",
+			ID: "node-data-dir", Title: "节点的存放位置", Level: diag.LevelFail,
+			Detail: fmt.Sprintf("目录 %s 写不进去", p.dataDir),
+			Cause:  "目录可能不存在、没有写权限，或者磁盘已经满了",
 			Fix: []string{
 				"创建并授权：mkdir -p " + p.dataDir + " && chown -R $(id -u):$(id -g) " + p.dataDir,
 				"检查磁盘：df -h " + p.dataDir,
@@ -71,8 +71,8 @@ func (p *prober) checkDataDir() {
 	_ = os.Remove(probe)
 
 	p.add(diag.Check{
-		ID: "node-data-dir", Title: "节点数据目录", Level: diag.LevelOK,
-		Detail: p.dataDir + " 可写",
+		ID: "node-data-dir", Title: "节点的存放位置", Level: diag.LevelOK,
+		Detail: p.dataDir + " 可以正常写入",
 	})
 }
 
@@ -109,7 +109,7 @@ func (p *prober) recordPorts(results []PortResult) {
 		}
 
 		p.add(diag.Check{
-			ID: "node-ports", Title: "节点端口绑定", Level: diag.LevelOK,
+			ID: "node-ports", Title: "节点用到的端口", Level: diag.LevelOK,
 			Detail: "已绑定 " + strings.Join(ports, "、"),
 		})
 
@@ -126,27 +126,27 @@ func (p *prober) recordPorts(results []PortResult) {
 	}
 
 	p.add(diag.Check{
-		ID: "node-ports", Title: "节点端口绑定", Level: diag.LevelFail,
-		Detail: "以下端口绑定失败：" + strings.Join(fails, "；"),
-		Cause:  "端口被其他进程占用，或没有权限绑定低位端口",
+		ID: "node-ports", Title: "节点用到的端口", Level: diag.LevelFail,
+		Detail: "这些端口占不上：" + strings.Join(fails, "；"),
+		Cause:  "端口被别的程序占着，或者没有权限使用 1000 以下的端口",
 		Fix: []string{
-			"查看谁占着：ss -tlnp | grep -E '" + strings.Join(nums, "|") + "'",
-			"换端口重新部署：安装脚本加 --bind-port / --vhost-http-port / --entry-http-port 等参数",
-			"绑 1024 以下的端口需要 root 或 capabilities",
+			"先看是谁占着：ss -tlnp | grep -E '" + strings.Join(nums, "|") + "'",
+			"换一组端口重装一次，装的时候用 --bind-port / --entry-http-port 这些参数指定",
+			"想用 1000 以下的端口，需要用管理员身份（root）运行",
 		},
 	})
 }
 
-// recordFrps 记录内嵌 frps 的状态。
+// recordFrps 记录节点转发服务的状态。
 func (p *prober) recordFrps(running bool, appliedVersion int, err error) {
 	if err != nil {
 		p.add(diag.Check{
-			ID: "node-frps", Title: "内嵌 frps", Level: diag.LevelFail,
+			ID: "node-frps", Title: "节点的转发服务", Level: diag.LevelFail,
 			Detail: "启动失败：" + err.Error(),
 			Cause:  "配置不合法，或端口被占用",
 			Fix: []string{
-				"查看节点日志：journalctl -u ldfrpd-node -n 100",
-				"确认 allow_ports 与 bind_port 未被其他服务占用",
+				"看看它最近报了什么错：journalctl -u ldfrpd-node -n 100",
+				"确认要用的端口没被别的程序占着",
 			},
 		})
 
@@ -155,7 +155,7 @@ func (p *prober) recordFrps(running bool, appliedVersion int, err error) {
 
 	if !running {
 		p.add(diag.Check{
-			ID: "node-frps", Title: "内嵌 frps", Level: diag.LevelWarn,
+			ID: "node-frps", Title: "节点的转发服务", Level: diag.LevelWarn,
 			Detail: "当前未运行（可能还没收到控制台配置）",
 			Cause:  "控制台尚未下发绑定配置，或节点刚启动",
 			Fix:    []string{"等 30 秒让心跳完成一次；仍未启动就看节点日志"},
@@ -165,8 +165,8 @@ func (p *prober) recordFrps(running bool, appliedVersion int, err error) {
 	}
 
 	p.add(diag.Check{
-		ID: "node-frps", Title: "内嵌 frps", Level: diag.LevelOK,
-		Detail: fmt.Sprintf("运行中（配置版本 %d）", appliedVersion),
+		ID: "node-frps", Title: "节点的转发服务", Level: diag.LevelOK,
+		Detail: "正在运行",
 	})
 }
 
@@ -174,8 +174,8 @@ func (p *prober) recordFrps(running bool, appliedVersion int, err error) {
 func (p *prober) recordEntry(httpErr, httpsErr error, httpPort, httpsPort int) {
 	if httpErr == nil && httpsErr == nil {
 		p.add(diag.Check{
-			ID: "node-entry", Title: "入口监听", Level: diag.LevelOK,
-			Detail: fmt.Sprintf("HTTP %d / HTTPS %d 已就绪", httpPort, httpsPort),
+			ID: "node-entry", Title: "对外服务的端口", Level: diag.LevelOK,
+			Detail: fmt.Sprintf("HTTP %d 与 HTTPS %d 都已就绪，访客可以连进来", httpPort, httpsPort),
 		})
 
 		return
@@ -192,13 +192,13 @@ func (p *prober) recordEntry(httpErr, httpsErr error, httpPort, httpsPort int) {
 	}
 
 	p.add(diag.Check{
-		ID: "node-entry", Title: "入口监听", Level: diag.LevelFail,
+		ID: "node-entry", Title: "对外服务的端口", Level: diag.LevelFail,
 		Detail: strings.TrimSuffix(detail.String(), "；"),
 		Cause:  "端口被占用（常见：nginx 占着 80/443），或没有绑定权限",
 		Fix: []string{
-			"看谁占着：ss -tlnp | grep ':80 \\|:443 '",
-			"换端口：重新部署时加 --entry-http-port / --entry-https-port",
-			"绑低位端口需要 root",
+			"先看是谁占着：ss -tlnp | grep ':80 \\|:443 '",
+			"换一组端口重装，装的时候用 --entry-http-port / --entry-https-port 指定",
+			"想用 1000 以下的端口，需要用管理员身份（root）运行",
 		},
 	})
 }
@@ -207,7 +207,7 @@ func (p *prober) recordEntry(httpErr, httpsErr error, httpPort, httpsPort int) {
 func (p *prober) recordCert(version int, domains int, err error) {
 	if err != nil {
 		p.add(diag.Check{
-			ID: "node-cert", Title: "节点证书", Level: diag.LevelWarn,
+			ID: "node-cert", Title: "访问时的安全提示", Level: diag.LevelWarn,
 			Detail: "还没拿到证书：" + err.Error(),
 			Cause:  "控制台尚未签发，或节点未完成注册",
 			Fix:    []string{"稍等一次心跳；长期失败请检查控制台的证书配置"},
@@ -217,8 +217,8 @@ func (p *prober) recordCert(version int, domains int, err error) {
 	}
 
 	p.add(diag.Check{
-		ID: "node-cert", Title: "节点证书", Level: diag.LevelOK,
-		Detail: fmt.Sprintf("版本 %d，覆盖 %d 个域名", version, domains),
+		ID: "node-cert", Title: "访问时的安全提示", Level: diag.LevelOK,
+		Detail: fmt.Sprintf("证书已就位，可用于 %d 个域名", domains),
 	})
 }
 

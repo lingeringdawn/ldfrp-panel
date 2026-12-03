@@ -135,8 +135,8 @@ func (s *Server) devicePairCreate(w http.ResponseWriter, r *http.Request) {
 	// 用户只会看到一段没有上下文的命令
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "在要接入的那台机器上执行")
-	q.Set("hint", "命令里已经带了绑定令牌，复制粘贴即可。只显示这一次，10 分钟内有效。")
+	q.Set("title", "接下来：在那台机器上执行下面的命令")
+	q.Set("hint", "复制整行粘贴执行，不需要改动任何内容。这条命令只显示这一次，10 分钟内有效。")
 
 	if fromSetup {
 		q.Set("from", "setup")
@@ -215,8 +215,8 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "在这台设备上执行，更新客户端")
-	q.Set("hint", "保留现有绑定，只替换程序并重启服务。不会消耗令牌。")
+	q.Set("title", "接下来：在那台机器上执行，更新到新版本")
+	q.Set("hint", "执行后会换成新版本，已绑定的隧道和配置都不受影响，也不用重新添加设备。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
@@ -264,8 +264,8 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "在这台设备上执行，重新绑定")
-	q.Set("hint", "会丢弃本机现有身份，用新令牌重新换一套。程序不重新下载，只重连。")
+	q.Set("title", "接下来：在那台机器上执行，重新绑定")
+	q.Set("hint", "执行后这台机器会换一个身份重新连上。程序不用重新下载，已建的隧道需要重新分配给它。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }

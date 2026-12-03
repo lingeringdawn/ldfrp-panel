@@ -1,19 +1,17 @@
 {{define "content"}}
 <section class="card" style="border-left:3px solid #d97706">
-  <h3 class="card-title" style="font-size:14px">每个节点都需要放行端口</h3>
+  <h3 class="card-title" style="font-size:14px">记得在云服务商那边放行端口</h3>
   <p class="hint" style="margin:4px 0 0">
-    这是部署时唯一需要你在<strong>云控制台</strong>动手的事，项目无法代做。没放行的表现是：
-    节点能上线、面板显示正常，但客户端连不上、隧道访问不了。
+    这件事只能由你在云服务商的控制台操作，面板代替不了。
+    如果漏了，表现是：节点看起来在线、这一页也一切正常，但客户端连不上、隧道打不开。
   </p>
   <p class="hint" style="margin:6px 0 0">
-    每台节点都要放行：<strong>frpc 接入端口</strong>（默认 7000）、
-    <strong>HTTP / HTTPS 入口</strong>（默认 80 / 443）、
-    <strong>隧道端口池</strong>（默认 30000-39999）。
-    内部 vhost 端口只监听 127.0.0.1，不用放行。
+    每台节点都要放行三类端口：<strong>客户端连接用的端口</strong>、
+    <strong>对外服务的 HTTP / HTTPS 端口</strong>、
+    <strong>给 TCP / UDP 隧道用的端口段</strong>。具体数字看下面每行的「接入 / 入口」两列。
   </p>
   <p class="hint" style="margin:6px 0 0">
-    具体数字看下面每行的「接入 / 入口」两列。
-    自检页的「节点端口可达性」会从控制台实际探测一次，告诉你到底通没通。
+    不确定开没开？去「自检」页，那里的「节点端口可达性」会实际连一次，直接告诉你通不通。
   </p>
 </section>
 
@@ -55,7 +53,7 @@ document.addEventListener('DOMContentLoaded', function () {
   <div class="card" style="border-color:var(--ok);margin:0 0 16px">
     <h3 class="card-title" style="font-size:14px">部署命令</h3>
     <p class="hint" style="margin:4px 0 8px">
-      在目标机器上以 root 执行。<strong>令牌只显示这一次</strong>，离开本页后需要重新生成。
+      用管理员身份（root）执行，整行复制粘贴即可。<strong>这条命令只显示这一次</strong>，离开本页就看不到了。
     </p>
     <pre class="cmd" data-copy="{{.DeployCommand}}">{{.DeployCommand}}</pre>
   </div>
@@ -87,12 +85,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
       <div class="row3">
         <label class="field">
-          <span>节点名称</span>
+          <span>给它起个名字</span>
           <input name="name" required maxlength="32" value="节点">
-          <em class="hint">用于在列表里区分，之后可以改</em>
+          <em class="hint">方便你在列表里认出来，随时可以改</em>
         </label>
         <label class="field">
-          <span>目标架构</span>
+          <span>那台机器的系统架构</span>
           <select name="arch">
             {{range .ArchOptions}}
             <option value="{{.Value}}">{{.Label}}</option>
@@ -118,10 +116,10 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 {{end}}          </select>
-          <em class="hint">不确定就选自动检测</em>
+          <em class="hint">不确定就留「自动检测」，装的时候会自己判断</em>
         </label>
         <label class="field">
-          <span>部署源</span>
+          <span>从哪里下载程序</span>
           <select name="source" id="source-preset" onchange="ldSourceChange()">
             <option value="">默认</option>
             {{range .SourcePresets}}
@@ -153,13 +151,13 @@ document.addEventListener('DOMContentLoaded', function () {
       </div>
 
       <label class="field" id="source-custom" hidden>
-        <span>自定义部署源</span>
+        <span>自定义下载地址</span>
         <input name="source_custom" maxlength="512" placeholder="https://mirror.example.com/ldfrpd-{os}-{arch}">
-        <em class="hint">可用占位符 {os} {arch} {version}</em>
+        <em class="hint">地址里的 {os}、{arch}、{version} 会自动替换成对应的系统和版本</em>
       </label>
 
       <p class="hint" style="margin:0 0 8px">
-        节点直接从部署源下载二进制，不经过本控制台——所以控制台跑在什么架构上都不影响。
+        程序由那台机器自己下载，不经过这台控制台，所以两者系统不同也没关系。
       </p>
 
       <button class="btn primary" type="submit">生成部署命令</button>
@@ -298,30 +296,30 @@ document.addEventListener('DOMContentLoaded', function () {
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <div class="row3">
                 <label class="field">
-                  <span>对外地址</span>
+                  <span>对外地址（公网 IP）</span>
                   <input name="public_ip" value="{{.Node.PublicIP}}" placeholder="{{.Node.IP}}" maxlength="64">
                   <em class="hint">用户连接用的地址，留空则用注册时的 IP</em>
                 </label>
                 <label class="field">
-                  <span>frps 端口</span>
+                  <span>客户端连接端口</span>
                   <input name="bind_port" type="number" min="1" max="65535" value="{{.Node.BindPort}}">
                 </label>
                 <label class="field">
-                  <span>隧道端口范围</span>
+                  <span>给 TCP / UDP 隧道用的端口段</span>
                   <input name="allow_ports" value="{{.Node.AllowPorts}}" maxlength="255">
                 </label>
               </div>
               <div class="row3">
                 <label class="field">
-                  <span>HTTP 入口端口<span class="opt">（0 = 不启用）</span></span>
+                  <span>HTTP 对外端口<span class="opt">（0 = 不启用）</span></span>
                   <input name="vhost_http_port" type="number" min="0" max="65535" value="{{.Node.VhostHTTPPort}}">
                 </label>
                 <label class="field">
-                  <span>HTTPS 入口端口<span class="opt">（0 = 不启用）</span></span>
+                  <span>HTTPS 对外端口<span class="opt">（0 = 不启用）</span></span>
                   <input name="vhost_https_port" type="number" min="0" max="65535" value="{{.Node.VhostHTTPSPort}}">
                 </label>
               </div>
-              <p class="hint">保存后节点会在下次心跳（30 秒内）应用新配置。</p>
+              <p class="hint">保存后最多 30 秒生效，节点会自己取新设置，不用去那台机器上操作。</p>
               <button class="btn primary" type="submit">保存</button>
             </form>
           </td>
