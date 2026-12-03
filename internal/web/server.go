@@ -50,6 +50,8 @@ type Server struct {
 	diagCache *diagSnapshot
 	// 本机节点：激活面板自身的节点功能，不是另一个实例
 	local localNode
+	// 设备指令状态：下发的操作执行到哪一步了
+	commands commandBoard
 
 
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
@@ -158,6 +160,8 @@ func (s *Server) routes() {
 
 	// 设备
 	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
+	// 设备指令状态轮询：只返回状态，不刷新整页
+	s.mux.HandleFunc("GET /devices/command-status", s.requireUser(s.devicesCommandStatus))
 	s.mux.HandleFunc("POST /devices/pair", s.requireUser(s.devicePairCreate))
 	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireUser(s.deviceDelete))
 	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireUser(s.deviceUpgrade))
@@ -199,6 +203,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/agent/heartbeat", s.handleAgentHeartbeat)
 	// 设备事件流：面板主动下发指令的通道
 	s.mux.HandleFunc("GET /api/agent/events", s.agentEvents)
+	// 设备回报指令执行结果
+	s.mux.HandleFunc("POST /api/agent/report", s.handleAgentReport)
 
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。

@@ -139,11 +139,11 @@ func handleEvent(ctx context.Context, client *Client, stateStore *StateStore,
 		switch cmd.Action {
 		case "update":
 			log.Info("收到更新指令", "version", cmd.Version)
-			return handleUpdate(cmd.Version, cmd.DownloadURL, log)
+			return handleUpdate(ctx, client, state.Token, cmd.Version, cmd.DownloadURL, log)
 
 		case "rebind":
 			log.Info("收到重新绑定指令")
-			return handleRebind(ctx, client, stateStore, state, cmd.Token, log)
+			return handleRebind(ctx, client, stateStore, state, state.Token, cmd.Token, log)
 
 		case "restart":
 			log.Info("收到重启指令")

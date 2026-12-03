@@ -158,3 +158,43 @@ func (c *Client) do(req *http.Request, out any) error {
 
 	return nil
 }
+
+// ReportRequest 是设备回报指令执行结果的内容。
+type ReportRequest struct {
+	Action  string `json:"action"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+	Version string `json:"version,omitempty"`
+}
+
+// Report 向面板回报一条执行结果。
+//
+// 上报失败只记日志，不让调用方处理：指令已经执行了，
+// 报不上去是面板那边的事，重试由下一次心跳自然覆盖。
+func (c *Client) Report(ctx context.Context, token string, req ReportRequest) error {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.baseURL+"/api/agent/report", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("回报被拒绝：HTTP %d", resp.StatusCode)
+	}
+
+	return nil
+}

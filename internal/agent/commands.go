@@ -21,15 +21,26 @@ import (
 // 不在这里重启：客户端是作为系统服务跑的（systemd / launchd / 计划任务），
 // 退出后由服务管理器拉起新版本。自己 exec 自己要在三个平台上各写一套，
 // 而且替换文件时当前进程还占着它（Windows 上直接失败）。
-func handleUpdate(version, downloadURL string, log *slog.Logger) bool {
+func handleUpdate(ctx context.Context, client *Client, token, version, downloadURL string, log *slog.Logger) bool {
+	report := func(status, msg string) {
+		_ = client.Report(ctx, token, ReportRequest{
+			Action:  "update",
+			Status:  status,
+			Message: msg,
+			Version: version,
+		})
+	}
+
 	if downloadURL == "" {
 		log.Warn("更新指令缺少下载地址")
+		report("failed", "下载地址为空")
 
 		return false
 	}
 
 	if version == "" {
 		log.Warn("更新指令缺少目标版本")
+		report("failed", "目标版本为空")
 
 		return false
 	}
@@ -37,15 +48,18 @@ func handleUpdate(version, downloadURL string, log *slog.Logger) bool {
 	self, err := os.Executable()
 	if err != nil {
 		log.Error("取不到自身路径", "err", err)
+		report("failed", "取不到程序路径："+err.Error())
 
 		return false
 	}
 
 	log.Info("开始下载新版本", "version", version, "url", downloadURL)
+	report("running", "正在下载新版本")
 
 	tmp, err := downloadTo(downloadURL, self)
 	if err != nil {
 		log.Error("下载新版本失败", "err", err)
+		report("failed", "下载失败："+err.Error())
 
 		return false
 	}
@@ -57,13 +71,17 @@ func handleUpdate(version, downloadURL string, log *slog.Logger) bool {
 		log.Warn("设置可执行权限失败", "err", err)
 	}
 
+	report("running", "正在替换程序")
+
 	if err := replaceSelf(self, tmp); err != nil {
 		log.Error("替换程序失败", "err", err, "os", runtime.GOOS)
+		report("failed", "替换失败："+err.Error())
 
 		return false
 	}
 
 	log.Info("新版本已就位，退出等待服务管理器拉起", "version", version)
+	report("success", "已更新到 "+version+"，正在重启")
 
 	return true // 调用方据此退出
 }
@@ -118,9 +136,16 @@ func downloadTo(url, near string) (string, error) {
 // 只换身份，不换程序：清掉本地设备身份，保留机器标识，
 // 下一次心跳前先用新令牌换一套。
 func handleRebind(ctx context.Context, client *Client, stateStore *StateStore,
-	state *State, token string, log *slog.Logger) bool {
+	state *State, oldToken, token string, log *slog.Logger) bool {
+	report := func(status, msg string) {
+		_ = client.Report(ctx, oldToken, ReportRequest{
+			Action: "rebind", Status: status, Message: msg,
+		})
+	}
+
 	if token == "" {
 		log.Warn("重新绑定指令缺少令牌")
+		report("failed", "令牌为空")
 
 		return false
 	}
@@ -130,11 +155,16 @@ func handleRebind(ctx context.Context, client *Client, stateStore *StateStore,
 	// 换一份干净的状态，只留机器标识
 	*state = State{MachineID: machine}
 
+	report("running", "正在重新绑定")
+
 	if err := pairWithToken(ctx, client, stateStore, state, token, log); err != nil {
 		log.Error("重新绑定失败", "err", err)
+		report("failed", "绑定失败："+err.Error())
 
 		return false
 	}
+
+	report("success", "已重新绑定")
 
 	return false
 }

@@ -213,16 +213,23 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	// 在线设备直接下发指令：它的程序就在那儿，没理由让用户复制命令。
 	dev, _ := s.devices.Find(r.Context(), id)
+
+	// 先记成「已下发」，设备回报后再改。
+	// 状态直接显示在设备行里，不再用顶部通知——
+	// 那种提示几秒就没了，而这件要等的事可能要几十秒。
+	s.commands.set(id, "update", cmdPending, "", s.version)
+
 	if s.publishCommand(id, "update", map[string]any{
 		"version":      s.version,
 		"download_url": s.publicURL(r) + "/dl/" + agentTarget(dev),
 	}) {
-		setFlash(w, flashOK, "已通知设备更新到 "+s.version+"，完成后会自动重连")
-
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 
 		return
 	}
+
+	// 事件通道没建立：状态回退，改为给命令
+	s.commands.clear(id)
 
 	// 不在线：事件流没建立，只能给命令
 	base := s.publicURL(r)
