@@ -3,11 +3,13 @@ package web
 
 import (
 	"context"
-	"embed"
-		"io/fs"
-	"log/slog"
 	"crypto/tls"
+	"embed"
+	"io/fs"
+	"log/slog"
 	"net/http"
+	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
@@ -41,6 +43,8 @@ type Server struct {
 	trafficRec *store.TrafficRecorder
 	// version 是程序版本，安装脚本按它决定下载哪个发布版本
 	version string
+	// binaries 缓存并分发节点与客户端程序
+	binaries *binaryStore
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
 	localCA *cert.LocalCA
 	sessions *auth.Manager
@@ -89,6 +93,17 @@ func New(
 		log:      log,
 		mux:      http.NewServeMux(),
 	}
+
+	// 程序下载：节点和客户端都从这里拿，面板回源一次后长期缓存
+	s.binaries = &binaryStore{
+		dir:      filepath.Join(cfg.DataDir, "binaries"),
+		version:  version,
+		log:      log,
+		inflight: make(map[string]*sync.WaitGroup),
+	}
+
+	// 旧版本的缓存不再需要：文件名里带版本，升级后旧的永远不会被取到
+	s.binaries.Cleanup()
 
 	s.routes()
 
@@ -177,6 +192,7 @@ func (s *Server) routes() {
 
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。
+	s.mux.HandleFunc("GET /dl/{os}/{arch}", s.binaries.Handle)
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
 	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)
 	s.mux.HandleFunc("GET /install-agent.ps1", s.installAgentPS1)

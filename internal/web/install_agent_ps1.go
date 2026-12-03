@@ -63,6 +63,12 @@ function Fail($msg) { Write-Host "错误: $msg" -ForegroundColor Red; exit 1 }
 
 # ---- 下载 ----
 
+# 默认从面板拿：面板第一次收到请求时回源下载并缓存，
+# 之后每台机器都从面板取，不用各自去撞外网。
+if ($Panel) {
+    $Source = "$Panel/dl/{os}/{arch}"
+}
+
 $arch = if ([Environment]::Is64BitOperatingSystem) { "amd64" } else { "386" }
 $url = $Source.Replace("{os}", "windows").Replace("{arch}", $arch).Replace("{version}", $Version)
 

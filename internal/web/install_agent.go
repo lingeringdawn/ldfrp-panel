@@ -45,6 +45,7 @@ TOKEN=""
 BIN_DIR="$HOME/.local/bin"
 UPGRADE=0
 REBIND=0
+SOURCE_OVERRIDE=""
 
 VERSION="__VERSION__"
 SOURCE="__SOURCE__"
@@ -74,6 +75,7 @@ for arg in "$@"; do
         --panel=*)     PANEL="${arg#*=}" ;;
         --token=*)      TOKEN="${arg#*=}" ;;
         --bin-dir=*)   BIN_DIR="${arg#*=}" ;;
+        --source=*)    SOURCE_OVERRIDE="${arg#*=}" ;;
         --upgrade)     UPGRADE=1 ;;
         --rebind)      REBIND=1 ;;
         -h|--help)     usage ;;
@@ -140,6 +142,12 @@ if [ -f "$BIN_DIR/ldfrpd" ] || [ -f "$HOME/.ldfrp/agent-state.json" ]; then
 fi
 
 # ---- 下载 ----
+
+# 默认从面板拿程序：面板缓存后，多台机器只回源一次。
+# 装的时候用 --source 指定别的地址可以覆盖。
+if [ -z "$SOURCE_OVERRIDE" ] && [ -n "$PANEL" ]; then
+    SOURCE="$PANEL/dl/{os}/{arch}"
+fi
 
 URL="$(printf '%s' "$SOURCE" | sed -e "s/{os}/$OS/g" -e "s/{arch}/$ARCH/g" -e "s/{version}/$VERSION/g")"
 say "下载 $URL"

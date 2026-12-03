@@ -198,6 +198,15 @@ if [ -n "$SOURCE_OVERRIDE" ]; then
     SOURCE="$SOURCE_OVERRIDE"
 fi
 
+# 默认从面板拿程序。
+#
+# 面板第一次收到请求时回源下载并缓存，之后所有机器都从面板取：
+# 几十台机器只走一次外网，内网隔离的环境也能装。
+# 面板自己拿不到时，SOURCE 里配的公开地址作为兜底。
+if [ -z "$SOURCE_OVERRIDE" ] && [ -n "$PANEL" ]; then
+    SOURCE="$PANEL/dl/{os}/{arch}"
+fi
+
 # 没写占位符的源当作直链，原样使用
 case "$SOURCE" in
     *"{arch}"*|*"{os}"*|*"{version}"*)

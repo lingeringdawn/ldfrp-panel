@@ -57,9 +57,9 @@
           <em class="hint">不确定就留「自动检测」，装的时候会自己判断</em>
         </label>
         <label class="field">
-          <span>从哪里下载程序</span>
+          <span>从哪里拿程序</span>
           <select name="source" id="source-preset" onchange="ldSourceChange()">
-            <option value="">默认</option>
+            <option value="">面板分发（推荐）</option>
             {{range .SourcePresets}}
             <option value="{{.URL}}">{{.Name}}</option>
 {{end}}            <option value="__custom__">自定义地址…</option>
@@ -74,7 +74,7 @@
       </label>
 
       <p class="hint" style="margin:0 0 8px">
-        程序由那台机器自己下载，不经过这台面板，所以两者系统不同也没关系。
+        程序由面板统一分发：第一次装的时候面板会去下载一次并保存，之后所有机器都从面板取，不用各自连外网。
       </p>
 
       <button class="btn primary" type="submit">生成部署命令</button>
