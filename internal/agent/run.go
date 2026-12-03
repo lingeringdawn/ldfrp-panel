@@ -150,6 +150,9 @@ func handleEvent(ctx context.Context, client *Client, stateStore *StateStore,
 			rt.stop()
 			_ = beat(ctx, client, stateStore, state, rt, log)
 
+		case "uninstall":
+			return handleUninstall(ctx, client, state.Token, log)
+
 		default:
 			log.Warn("未知指令", "action", cmd.Action)
 		}

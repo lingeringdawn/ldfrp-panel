@@ -16,6 +16,11 @@ import (
 
 // installAgentPS1 输出 PowerShell 安装脚本。
 func (s *Server) installAgentPS1(w http.ResponseWriter, r *http.Request) {
+	writeScript(w, s.agentPS1Body())
+}
+
+// agentPS1Body 渲染 Windows 客户端脚本，卸载入口也用它。
+func (s *Server) agentPS1Body() string {
 	source := strings.TrimSpace(s.cfg.NodeSourceURL)
 	if source == "" {
 		source = defaultSourceURL
@@ -24,10 +29,7 @@ func (s *Server) installAgentPS1(w http.ResponseWriter, r *http.Request) {
 	body := strings.ReplaceAll(agentInstallPS1, "__VERSION__", s.version)
 	body = strings.ReplaceAll(body, "__SOURCE__", source)
 
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-
-	_, _ = w.Write([]byte(body))
+	return body
 }
 
 const agentInstallPS1 = `# LDFRP 客户端安装脚本（Windows）
@@ -47,6 +49,41 @@ $Source  = "__SOURCE__"
 # 面板给的是一条完整命令，用 irm 管道到 iex 执行——这条路径没法传脚本参数
 # （iex 执行的是字符串，没有参数位），所以用环境变量在管道前设好。
 # 没设才交互式问，方便单独运行脚本。
+# 卸载：设 $env:LDFRP_UNINSTALL=1 后执行，或者用单独的卸载脚本。
+# 和 Linux 一样不要求面板地址——清理不该依赖网络。
+if ($env:LDFRP_UNINSTALL -eq "1") {
+    $installDir = Join-Path $env:LOCALAPPDATA "ldfrp"
+    $dataDir = Join-Path $env:USERPROFILE ".ldfrp"
+
+    Write-Host "==> 正在卸载设备客户端" -ForegroundColor Green
+
+    Get-Process -Name "ldfrpd" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+    $startup = [Environment]::GetFolderPath("Startup")
+    $lnk = Join-Path $startup "LDFRP Agent.lnk"
+    if (Test-Path $lnk) {
+        Remove-Item $lnk -Force -ErrorAction SilentlyContinue
+        Write-Host "    已删除开机自启项"
+    }
+
+    if (Test-Path $installDir) {
+        Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "    已删除 $installDir"
+    }
+
+    if (Test-Path $dataDir) {
+        Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "    已删除 $dataDir"
+    }
+
+    Write-Host ""
+    Write-Host "==> 设备客户端已卸载。" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "    面板上这台设备还会显示为离线，可以到「设备」页把它删掉。"
+    Write-Host ""
+    exit 0
+}
+
 $Panel = $env:LDFRP_PANEL
 $Token = $env:LDFRP_TOKEN
 

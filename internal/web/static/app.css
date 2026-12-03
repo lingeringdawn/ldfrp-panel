@@ -585,3 +585,46 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
 .nav .switch:hover {
   opacity: 1;
 }
+/* ---- 二次确认弹窗 ---- */
+
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .38);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.confirm-overlay[hidden] {
+  display: none;
+}
+
+.confirm-box {
+  background: var(--bg, #fff);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .18);
+  padding: 22px 24px 18px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.confirm-text {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text, #1f2328);
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.confirm-actions .btn {
+  min-width: 76px;
+}

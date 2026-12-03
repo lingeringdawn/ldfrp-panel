@@ -16,6 +16,11 @@ import (
 
 // installAgent 输出客户端安装脚本。
 func (s *Server) installAgent(w http.ResponseWriter, r *http.Request) {
+	writeScript(w, s.agentScriptBody())
+}
+
+// agentScriptBody 渲染客户端脚本，卸载入口也用它。
+func (s *Server) agentScriptBody() string {
 	source := strings.TrimSpace(s.cfg.NodeSourceURL)
 	if source == "" {
 		source = defaultSourceURL
@@ -24,10 +29,7 @@ func (s *Server) installAgent(w http.ResponseWriter, r *http.Request) {
 	body := strings.ReplaceAll(agentInstallScript, "__VERSION__", s.version)
 	body = strings.ReplaceAll(body, "__SOURCE__", source)
 
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-
-	_, _ = w.Write([]byte(body))
+	return body
 }
 
 const agentInstallScript = `#!/bin/sh
@@ -45,6 +47,7 @@ TOKEN=""
 BIN_DIR="$HOME/.local/bin"
 UPGRADE=0
 REBIND=0
+UNINSTALL=0
 SOURCE_OVERRIDE=""
 
 VERSION="__VERSION__"
@@ -64,6 +67,7 @@ usage() {
 
 选项:
   --bin-dir=<目录>   安装目录，默认 ~/.local/bin
+  --uninstall        卸载：停服务、删服务定义、删程序和数据
 
 令牌在面板的「设备」页点「添加设备」生成，10 分钟内有效。
 EOF
@@ -78,10 +82,70 @@ for arg in "$@"; do
         --source=*)    SOURCE_OVERRIDE="${arg#*=}" ;;
         --upgrade)     UPGRADE=1 ;;
         --rebind)      REBIND=1 ;;
+        --uninstall)    UNINSTALL=1 ;;
         -h|--help)     usage ;;
         *)             echo "未知参数: $arg"; usage ;;
     esac
 done
+
+# 卸载：把本机装过的客户端拆干净。
+#
+# 不要求面板地址和令牌——清理不该依赖网络，也不该因为账号被删就做不到。
+# 输出函数在这里再定义一次：卸载分支位于 say 的正式定义之前，
+# 直接调用会得到 "say: not found"。
+say()  { printf '\033[32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m注意:\033[0m %s\n' "$*"; }
+die()  { printf '\033[31m错误:\033[0m %s\n' "$*"; exit 1; }
+
+if [ "$UNINSTALL" = "1" ]; then
+    say "正在卸载设备客户端"
+
+    # 三种托管方式都试一遍：root 的系统服务、普通用户的用户服务、以及 nohup
+    if command -v systemctl >/dev/null 2>&1; then
+        timeout 10 systemctl stop ldfrpd-agent >/dev/null 2>&1 || true
+        timeout 10 systemctl disable ldfrpd-agent >/dev/null 2>&1 || true
+        timeout 10 systemctl --user stop ldfrpd-agent >/dev/null 2>&1 || true
+        timeout 10 systemctl --user disable ldfrpd-agent >/dev/null 2>&1 || true
+    fi
+
+    for unit in /etc/systemd/system/ldfrpd-agent.service "$HOME/.config/systemd/user/ldfrpd-agent.service"; do
+        if [ -f "$unit" ]; then
+            rm -f "$unit"
+            say "已删除服务定义 $unit"
+        fi
+    done
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
+
+    if command -v launchctl >/dev/null 2>&1; then
+        launchctl unload "$HOME/Library/LaunchAgents/com.ldfrp.agent.plist" >/dev/null 2>&1 || true
+        rm -f "$HOME/Library/LaunchAgents/com.ldfrp.agent.plist"
+    fi
+
+    pkill -f "$BIN_DIR/ldfrpd --mode agent" >/dev/null 2>&1 || true
+    pkill -f "$BIN_DIR/ldfrpd --agent" >/dev/null 2>&1 || true
+
+    if [ -f "$BIN_DIR/ldfrpd" ]; then
+        rm -f "$BIN_DIR/ldfrpd"
+        say "已删除 $BIN_DIR/ldfrpd"
+    fi
+
+    if [ -d "$HOME/.ldfrp" ]; then
+        rm -rf "$HOME/.ldfrp"
+        say "已删除数据目录 $HOME/.ldfrp"
+    fi
+
+    echo
+    say "设备客户端已卸载。"
+    echo
+    echo "  面板上这台设备还会显示为离线，可以到「设备」页把它删掉。"
+    echo "  如果之前加过开机自启项，已经一并移除。"
+    echo
+    exit 0
+fi
 
 [ -n "$PANEL" ] || usage
 

@@ -201,3 +201,49 @@ func pairWithToken(ctx context.Context, client *Client, stateStore *StateStore,
 }
 
 var _ = json.Marshal
+
+// handleUninstall 在设备上执行卸载。
+//
+// 这件事有个天然的矛盾：程序要删掉自己。做法是先上报，再干活，
+// 干完就退出——服务定义已经删了，服务管理器不会再把它拉起来。
+//
+// 顺序很关键：先回报再动手，否则进程一死状态就永远停在「正在卸载」。
+func handleUninstall(ctx context.Context, client *Client, token string, log *slog.Logger) bool {
+	report := func(status, msg string) {
+		_ = client.Report(ctx, token, ReportRequest{
+			Action: "uninstall", Status: status, Message: msg,
+		})
+	}
+
+	report("running", "正在卸载")
+	log.Info("收到卸载指令，开始清理")
+
+	self, err := os.Executable()
+	if err != nil {
+		log.Error("取不到自身路径", "err", err)
+		report("failed", "取不到程序路径")
+
+		return false
+	}
+
+	// 先删服务定义：否则进程退出后服务管理器会立刻把它拉回来
+	steps := removeServiceUnits(log)
+
+	if dataDir := stateDir(self); dataDir != "" {
+		if err := os.RemoveAll(dataDir); err != nil {
+			log.Warn("删除数据目录失败", "dir", dataDir, "err", err)
+		} else {
+			log.Info("已删除数据目录", "dir", dataDir)
+			steps++
+		}
+	}
+
+	report("success", "已卸载，程序将在退出后移除")
+	log.Info("清理完成，退出", "steps", steps)
+
+	// 二进制最后删：Linux 上运行中的文件可以先 unlink，
+	// 进程继续跑完最后几行再退出；Windows 上删不掉，留给用户手动处理。
+	_ = os.Remove(self)
+
+	return true
+}

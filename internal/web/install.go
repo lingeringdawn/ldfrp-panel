@@ -23,20 +23,20 @@ type installScriptData struct {
 //
 // 脚本不含机密：令牌由调用方通过参数传入，所以这个端点可以公开。
 func (s *Server) installScript(w http.ResponseWriter, r *http.Request) {
+	writeScript(w, s.nodeScriptBody())
+}
+
+// nodeScriptBody 渲染节点脚本，卸载入口也用它。
+func (s *Server) nodeScriptBody() string {
 	source := strings.TrimSpace(s.cfg.NodeSourceURL)
 	if source == "" {
 		source = defaultSourceURL
 	}
 
-	body := renderInstallScript(installScriptData{
+	return renderInstallScript(installScriptData{
 		Version: s.version,
 		Source:  source,
 	})
-
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-
-	_, _ = w.Write([]byte(body))
 }
 
 // defaultSourceURL 是默认发布源模板。
@@ -77,6 +77,7 @@ PORTS=""
 BIND_PORT="7000"
 ENTRY_HTTP="80"
 ENTRY_HTTPS="443"
+UNINSTALL=""
 
 # 由控制台在生成脚本时填入
 VERSION="__VERSION__"
@@ -96,6 +97,7 @@ usage() {
   --entry-https-port=<端口>  节点 HTTPS 入口，默认 443
   --allow-ports=<范围>       TCP / UDP 隧道可用的端口段，默认 30000-39999
   --bin-dir=<目录>           安装目录，默认 /usr/local/bin
+  --uninstall                卸载：停服务、删服务定义、删程序和数据
 
 80/443 已经被别的服务占用时，用后两项改到别的端口。
 EOF
@@ -115,10 +117,54 @@ for arg in "$@"; do
         --entry-http-port=*)  ENTRY_HTTP="${arg#*=}"; PORTS="$PORTS --entry-http-port=${arg#*=}" ;;
         --entry-https-port=*) ENTRY_HTTPS="${arg#*=}"; PORTS="$PORTS --entry-https-port=${arg#*=}" ;;
         --allow-ports=*)      PORTS="$PORTS --allow-ports=${arg#*=}" ;;
+        --uninstall) UNINSTALL="1" ;;
         -h|--help)   usage ;;
         *)           echo "未知参数: $arg"; usage ;;
     esac
 done
+
+# 卸载不需要面板地址和令牌：它只是把本机装过的东西拆掉。
+# 这条路径要尽量独立，面板连不上、令牌过期都不该妨碍清理。
+# 输出函数在这里再定义一次：卸载分支位于 say 的正式定义之前，
+# 直接调用会得到 "say: not found"。
+say()  { printf '\033[32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m注意:\033[0m %s\n' "$*"; }
+
+if [ "$UNINSTALL" = "1" ]; then
+    say "正在卸载节点"
+
+    if command -v systemctl >/dev/null 2>&1; then
+        timeout 15 systemctl stop ldfrpd-node >/dev/null 2>&1 || true
+        timeout 15 systemctl disable ldfrpd-node >/dev/null 2>&1 || true
+    fi
+
+    if [ -f /etc/systemd/system/ldfrpd-node.service ]; then
+        rm -f /etc/systemd/system/ldfrpd-node.service
+        command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload >/dev/null 2>&1 || true
+        say "已删除服务定义"
+    fi
+
+    # 不是 systemd 托管的情况，把可能还在跑的进程也停掉
+    pkill -f "$BIN_DIR/ldfrpd --node" >/dev/null 2>&1 || true
+
+    if [ -f "$BIN_DIR/ldfrpd" ]; then
+        rm -f "$BIN_DIR/ldfrpd"
+        say "已删除 $BIN_DIR/ldfrpd"
+    fi
+
+    if [ -d /var/lib/ldfrp ]; then
+        rm -rf /var/lib/ldfrp
+        say "已删除数据目录 /var/lib/ldfrp"
+    fi
+
+    echo
+    say "节点已卸载。"
+    echo
+    echo "  面板上这台机器还会显示为离线，可以到「节点」页把它删掉。"
+    echo "  云防火墙放行的端口不会自动关闭，需要时到云控制台关掉。"
+    echo
+    exit 0
+fi
 
 [ -n "$PANEL" ] || usage
 [ -n "$TOKEN" ] || usage
@@ -319,4 +365,3 @@ echo "    curl -v telnet://<本机公网IP>:$BIND_PORT"
 echo "    能连上说明放行成功；一直卡住说明被防火墙挡了。"
 echo
 `
-

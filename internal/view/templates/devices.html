@@ -84,8 +84,14 @@
                 <button class="btn ghost sm" type="submit">撤销</button>
               </form>
             {{end}}
+            <form method="post" action="/devices/{{.Device.ID}}/uninstall" class="inline"
+                  data-confirm="会在这台机器上停掉服务、删掉程序和数据目录，之后需要重新添加。确定卸载？">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button class="btn ghost sm" type="submit">卸载</button>
+            </form>
             <form method="post" action="/devices/{{.Device.ID}}/delete" class="inline"
-                  data-confirm="删除后这条记录消失，那台机器上的程序需要重新添加。确定删除？">
+                  data-confirm="删除后这条设备记录会消失。要不要顺便把机器上的程序也卸掉？"
+                  data-confirm-options="卸载并删除|仅删除记录">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn danger sm" type="submit">删除</button>
             </form>
@@ -125,8 +131,12 @@
     var timer = null;
 
     function label(action, status, message, version) {
-        if (status === 'pending') { return action === 'update' ? '等待设备响应…' : '等待设备响应…'; }
-        if (status === 'running') { return action === 'update' ? '正在更新…' : '正在重新绑定…'; }
+        if (status === 'pending') { return '等待设备响应…'; }
+        if (status === 'running') {
+            if (action === 'update') { return '正在更新…'; }
+            if (action === 'uninstall') { return '正在卸载…'; }
+            return '正在重新绑定…';
+        }
         if (status === 'success') { return message || '新版本已就位，正在重启'; }
         if (status === 'ready') { return message || '已重新连接'; }
         if (status === 'failed') { return '失败：' + (message || '未知原因'); }

@@ -45,19 +45,6 @@
         }, 3000);
     });
 
-    // ---------- 危险操作二次确认 ----------
-    document.addEventListener('click', function (event) {
-        var el = event.target.closest('[data-confirm]');
-
-        if (!el) {
-            return;
-        }
-
-        if (!window.confirm(el.dataset.confirm)) {
-            event.preventDefault();
-            event.stopPropagation();
-        }
-    });
 
     // ---------- 复制到剪贴板 ----------
     document.addEventListener('click', function (event) {

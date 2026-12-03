@@ -172,10 +172,26 @@ func (s *Server) deviceDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 先确认这台设备属于当前用户，避免越权删别人的
-	if dev, err := s.devices.Find(ctx, id); err != nil || dev.UserID != user.ID {
+	dev, err := s.devices.Find(ctx, id)
+	if err != nil || dev.UserID != user.ID {
 		http.NotFound(w, r)
 
 		return
+	}
+
+	// 用户勾了「卸载并删除」：先让那台机器把自己拆掉，再删记录。
+	//
+	// 顺序不能反：记录一删，设备令牌就失效，指令再也送不过去，
+	// 机器上会留下一个连不上任何东西的进程。
+	if r.PostFormValue("uninstall") == "1" {
+		s.commands.set(id, "uninstall", cmdPending, "", "")
+
+		if !s.publishCommand(id, "uninstall", nil) {
+			// 不在线就只删记录：这时候给不了指令，
+			// 拦着不让删只会让人没法清理一条碍眼的记录
+			s.commands.clear(id)
+			s.log.Info("设备离线，只删除记录", "device", dev.Name)
+		}
 	}
 
 	if err := s.devices.Delete(ctx, id); err != nil {
@@ -360,4 +376,54 @@ func agentTarget(dev *store.Device) string {
 	}
 
 	return parts[0] + "/" + parts[1]
+}
+// deviceUninstall 卸载这台设备上的客户端。
+//
+// 在线直接下发——它自己就是那把要拆的工具，没必要让用户再复制命令；
+// 离线就只能给命令，而且这时候命令要短：不带面板地址的那种。
+func (s *Server) deviceUninstall(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	user := userFrom(r)
+
+	dev, err := s.devices.Find(r.Context(), id)
+	if err != nil || dev.UserID != user.ID {
+		http.NotFound(w, r)
+		return
+	}
+
+	s.commands.set(id, "uninstall", cmdPending, "", "")
+
+	if s.publishCommand(id, "uninstall", nil) {
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+
+		return
+	}
+
+	// 离线：回退状态，给出命令
+	s.commands.clear(id)
+
+	base := s.publicURL(r)
+
+	cmd := "curl -fsSL " + base + "/uninstall-agent.sh | sh"
+	if dev.Platform != "" && strings.HasPrefix(dev.Platform, "windows") {
+		cmd = `$env:LDFRP_UNINSTALL="1"; irm ` + base + `/uninstall-agent.ps1 | iex`
+	}
+
+	q := url.Values{}
+	q.Set("cmd", cmd)
+	q.Set("title", "设备当前不在线，需要在那台机器上执行")
+	q.Set("hint", "设备连不上面板，无法直接下发指令。执行后会停掉服务、删掉程序和数据目录。")
+
+	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }

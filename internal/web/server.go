@@ -167,6 +167,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireUser(s.deviceUpgrade))
 	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireUser(s.deviceRebind))
 	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireUser(s.deviceRevoke))
+	s.mux.HandleFunc("POST /devices/{id}/uninstall", s.requireUser(s.deviceUninstall))
 
 	// 隧道
 	s.mux.HandleFunc("GET /tunnels", s.requireUser(s.tunnelsPage))
@@ -215,6 +216,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
 	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)
 	s.mux.HandleFunc("GET /install-agent.ps1", s.installAgentPS1)
+
+	// 卸载入口：不带参数，面板连不上也能用
+	s.mux.HandleFunc("GET /uninstall-node.sh", s.uninstallNodeScript)
+	s.mux.HandleFunc("GET /uninstall-agent.sh", s.uninstallAgentScript)
+	s.mux.HandleFunc("GET /uninstall-agent.ps1", s.uninstallAgentPS1)
 
 	// 健康检查，给 systemd / 负载均衡用
 	s.mux.HandleFunc("GET /healthz", s.healthz)
