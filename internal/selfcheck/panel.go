@@ -70,7 +70,7 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 // checkDataDir 检查数据目录。
 //
 // 这条来自真实事故：systemd 系统服务没有 $HOME，程序推默认目录失败，
-// 报「无法确定用户主目录」，但用户完全不理解这跟数据目录有什么关系。
+// 报「无法确定用户主目录」，而这个说法和数据目录的关系并不直观。
 func checkDataDir(r *diag.Report, cfg PanelConfig) {
 	if cfg.DataDir == "" {
 		r.Fail("data-dir", "面板的存放位置",
@@ -133,7 +133,7 @@ func checkTunnelDomain(r *diag.Report, cfg PanelConfig) {
 		r.Warn("tunnel-domain", "隧道域名",
 			"还没设置隧道用的域名",
 			"之后建 HTTP / HTTPS 隧道时得手动想一个域名，也没法配证书",
-			"去「设置」页填上，比如 frp.你的域名.com",
+			"在「设置」页填写，例如 frp.example.com",
 			"这个域名需要解析到节点的公网地址，否则访问无法到达")
 
 		return
@@ -153,7 +153,7 @@ func checkTunnelCert(r *diag.Report, cfg PanelConfig) {
 		r.Fail("tunnel-cert", "隧道证书",
 			"还没有证书",
 			"没有证书时 HTTP / HTTPS 隧道建不了：访问者会看到证书错误",
-			"去「设置」页的「隧道证书」里申请：面板会算出一条 DNS 记录，你去服务商加上即可")
+			"在「设置」的「隧道证书」里申请，面板会给出需要的 DNS 记录")
 
 		return
 	}
@@ -165,7 +165,7 @@ func checkTunnelCert(r *diag.Report, cfg PanelConfig) {
 		r.Fail("tunnel-cert", "隧道证书",
 			fmt.Sprintf("证书 %s 已经过期", cfg.CertNotAfter),
 			"访问隧道会看到证书错误，HTTPS 隧道实际上不可用",
-			"去「设置」页的「隧道证书」里重新验证一次")
+			"在「设置」的「隧道证书」里重新验证" )
 
 	case cfg.CertDaysLeft <= 30:
 		r.Warn("tunnel-cert", "隧道证书",
@@ -192,7 +192,7 @@ func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 		r.Fail("nodes", "节点",
 			"还没有任何节点",
 			"面板本身不转发流量，需要至少一个节点才能建立隧道",
-			"去「节点」页点「添加节点」，把生成的命令贴到一台有公网 IP 的机器上执行")
+			"在「节点」页添加节点，把生成的命令拿到有公网 IP 的机器上执行")
 
 		return
 	}
@@ -238,7 +238,7 @@ func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 // checkTunnelDNS 抽查隧道域名是否真的指向节点。
 //
 // 这是最容易被忽略的一类问题：面板里一切正常，隧道也显示「运行中」，
-// 但域名解析到别的地方（比如 CDN，或者干脆还没配 DNS），
+// 但域名解析到别处（比如 CDN，或者尚未配置 DNS），
 // 用户访问自然是连不上。
 func checkTunnelDNS(ctx context.Context, r *diag.Report, o PanelOptions) {
 	list, err := o.Nodes.List(ctx)

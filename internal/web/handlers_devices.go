@@ -110,7 +110,7 @@ func (s *Server) devicePairCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if limit := s.deviceLimit(r); limit >= 0 && count >= limit {
-		setFlash(w, flashErr, "设备数量已达上限，请先删除不用的设备")
+		setFlash(w, flashErr, "设备数量已达上限，先删除不用的设备")
 		back()
 
 		return

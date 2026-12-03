@@ -89,7 +89,7 @@ func checkLocalPortConflict(r *diag.Report, cfg PanelConfig) {
 // checkEntryPort 提示入口端口不在 80/443 时的实际影响。
 //
 // 不是错误：前面套了反向代理或 CDN 时，节点用非标准端口是正常的。
-// 但如果什么都没套，用户访问时就必须带端口，那种别扭值得提前说清。
+// 若前面没有代理，访问地址需要带端口，这一点值得提前说明。
 func checkEntryPort(r *diag.Report, cfg PanelConfig) {
 	if !cfg.LocalNodeEnabled {
 		return

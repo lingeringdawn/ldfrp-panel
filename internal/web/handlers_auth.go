@@ -193,7 +193,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 
 	if identifier == "" || password == "" {
-		setFlash(w, flashErr, "请填写账号和密码")
+		setFlash(w, flashErr, "填写账号和密码")
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 
 		return
@@ -219,7 +219,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		s.log.Error("登录查询失败", "err", err)
-		setFlash(w, flashErr, "服务器内部错误，请稍后重试")
+		setFlash(w, flashErr, "服务器内部错误，稍后重试")
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 
 		return
@@ -251,7 +251,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	sess, err := s.sessions.Create(r.Context(), user.ID, ip, r.UserAgent())
 	if err != nil {
 		s.log.Error("创建会话失败", "err", err)
-		setFlash(w, flashErr, "登录失败，请稍后重试")
+		setFlash(w, flashErr, "登录失败，稍后重试")
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 
 		return

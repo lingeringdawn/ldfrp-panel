@@ -94,7 +94,7 @@
       <label class="field" id="domain-field" hidden>
         <span>对外用的域名<span class="opt">（留空自动分配）</span></span>
         <input name="domain" maxlength="191" placeholder="my.frp.example.com">
-        {{if .DomainSuffix}}<em class="hint">必须以 .{{.DomainSuffix}} 结尾，子域名自己起</em>{{end}}
+        <em class="hint">留空会按所选节点的后缀自动分配；自定义时需与节点后缀一致，见页首说明</em>
       </label>
 
       <div class="row2" id="http-extra" hidden>

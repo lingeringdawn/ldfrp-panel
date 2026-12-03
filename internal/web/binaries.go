@@ -19,7 +19,7 @@ import (
 // 节点和客户端原来各自去 GitHub 下载。问题是：
 //
 //   - 几十台机器就要下载几十次，国内还常常几十 KB/s
-//   - 每台机器都要能访问外网，隔离环境里干脆装不了
+//   - 每台机器都要能访问外网，隔离环境无法安装
 //   - 发布新版本后，各机器下到的版本可能不一致
 //
 // 改成面板做分发点：第一次有人要的时候，面板回源下载一次并落在数据目录，
@@ -146,7 +146,7 @@ func (b *binaryStore) ensure(ctx context.Context, goos, arch string) (string, er
 			return path, nil
 		}
 
-		return "", errors.New("下载失败，请稍后重试")
+		return "", errors.New("下载失败，稍后重试")
 	}
 
 	wg := &sync.WaitGroup{}

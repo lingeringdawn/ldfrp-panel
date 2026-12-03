@@ -70,7 +70,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 	// 首次运行：用令牌换身份
 	if !state.Paired() {
 		if cfg.DeviceToken == "" {
-			return errors.New("尚未绑定：请用 --token 指定面板生成的设备令牌")
+			return errors.New("尚未绑定：用 --token 指定面板生成的设备令牌")
 		}
 
 		host, _ := os.Hostname()

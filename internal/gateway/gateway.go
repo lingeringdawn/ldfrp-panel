@@ -171,7 +171,7 @@ func (g *Gateway) Start(ctx context.Context) error {
 	}
 
 	if started == 0 {
-		return errors.New("没有任何入口启动成功：请检查端口占用，或用 --http / --https 换端口")
+		return errors.New("没有任何入口启动成功：检查端口占用，或用 --http / --https 换端口")
 	}
 
 	<-ctx.Done()

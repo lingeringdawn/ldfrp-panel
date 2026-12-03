@@ -60,12 +60,12 @@ func RunInit(in io.Reader, out io.Writer) (*InitOptions, error) {
 	// ---- 面板域名与证书 ----
 	//
 	// 面板是要在公网上给人打开的，那就必须有公信证书：浏览器不认的
-	// 地址没人会继续用，而「让每个访问者装一张根证书」根本不可能。
+	// 而要求每个访问者装一张根证书并不现实。
 	//
 	// 公信证书只有带域名才申请得到，所以域名是基础配置，不是可选项。
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "面板的访问域名。公网访问必须配，浏览器要有公信证书才不会报警。")
-	fmt.Fprintln(out, "留空表示先只在本机/内网用，之后可以回来改这个文件，或者在面板里补。")
+	fmt.Fprintln(out, "面板的访问域名。公网访问需要它：浏览器信任的证书要绑定域名。")
+	fmt.Fprintln(out, "留空表示先在本机或内网使用，之后可以改这个文件，或者在面板里补。")
 
 	ip := detectPublicIP()
 	if ip != "" {
@@ -75,8 +75,8 @@ func RunInit(in io.Reader, out io.Writer) (*InitOptions, error) {
 		fmt.Fprintln(out, "申请证书前，先把域名的 A 记录指向这台机器的公网地址。")
 	}
 
-	fmt.Fprintln(out, "这一步不能省：Let's Encrypt 要从外面访问这个域名的 80 端口来确认")
-	fmt.Fprintln(out, "域名归你所有。解析没生效的话，证书申请会直接失败。")
+	fmt.Fprintln(out, "Let's Encrypt 会从外部访问这个域名的 80 端口来确认归属。")
+	fmt.Fprintln(out, "解析未生效时，证书申请失败。")
 
 	f.Domain = normalizeDomain(ask(r, out, "域名（如 panel.example.com）", ""))
 
@@ -88,8 +88,8 @@ func RunInit(in io.Reader, out io.Writer) (*InitOptions, error) {
 		}
 
 		fmt.Fprintln(out)
-		fmt.Fprintln(out, "邮箱可以留空。填了，CA 在续期失败或政策变更时会发邮件；")
-		fmt.Fprintln(out, "不填也不影响签发，到期由面板自己在自检里提醒。")
+		fmt.Fprintln(out, "邮箱可留空。填写后，CA 在续期失败或政策变更时会发邮件；")
+		fmt.Fprintln(out, "不填不影响签发，到期由面板的自检提醒。")
 		f.ACMEEmail = ask(r, out, "邮箱（可留空）", "")
 	} else {
 		fmt.Fprintln(out, "  没有域名就申请不到公信证书，面板只能提供 HTTP。")

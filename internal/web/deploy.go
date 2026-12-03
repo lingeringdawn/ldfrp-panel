@@ -19,7 +19,7 @@ import (
 // archOptions 是页面上可选的目标架构。
 //
 // 空字符串表示「自动检测」：脚本用 uname -m 判断，
-// 绝大多数情况下这是最省事的选择。
+// 多数情况下这是最简单的方式。
 var archOptions = []struct {
 	Value string
 	Label string

@@ -233,7 +233,7 @@ func (s *Server) nodeDelete(w http.ResponseWriter, r *http.Request) {
 
 	count, err := s.tunnels.CountByNode(ctx, id)
 	if err == nil && count > 0 {
-		setFlash(w, flashErr, fmt.Sprintf("该节点上还有 %d 条隧道，请先删除隧道", count))
+		setFlash(w, flashErr, fmt.Sprintf("该节点上还有 %d 条隧道，需先删除隧道", count))
 		http.Redirect(w, r, "/nodes", http.StatusSeeOther)
 
 		return

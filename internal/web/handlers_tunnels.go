@@ -483,7 +483,7 @@ func (s *Server) assignEndpoint(ctx context.Context, r *http.Request, user *stor
 
 	if domain == "" {
 		if suffix == "" {
-			return errText("请填写域名（管理员可在设置里配置自动分配后缀）")
+			return errText("填写域名（管理员可在设置里配置自动分配后缀）")
 		}
 
 		generated, err := s.generateDomain(ctx, node, suffix)

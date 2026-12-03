@@ -64,7 +64,7 @@ func Build(node *store.Node, frpUser string, tunnels []*store.Tunnel) *v1.Client
 func Render(node *store.Node, frpUser string, tunnels []*store.Tunnel) string {
 	var b strings.Builder
 
-	b.WriteString("# 由 LDFRP 面板生成，请勿手工修改\n\n")
+	b.WriteString("# 由 LDFRP 面板生成，手工修改会被覆盖\n\n")
 	fmt.Fprintf(&b, "serverAddr = %s\n", quote(node.IP))
 	fmt.Fprintf(&b, "serverPort = %d\n", node.BindPort)
 
