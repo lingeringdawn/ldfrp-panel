@@ -273,15 +273,10 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 在线设备直接下发：换身份只是改本地状态文件，不需要重装程序
-	if s.publishCommand(id, "rebind", map[string]any{"token": token}) {
-		setFlash(w, flashOK, "已通知设备重新绑定，几秒内会以新身份连上")
-
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
-
-		return
-	}
-
+	// 重新绑定是给「设备连不上面板」准备的恢复手段：
+	// 本地身份损坏、密钥失效、记录被删都属于这种情况，此时设备必离线。
+	// 在线设备不需要它——能连上说明密钥就是好的，换掉只会制造
+	// 「旧身份已废、新身份未生效」的中间状态。
 	base := s.publicURL(r)
 	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base +
 		" --token=" + token + " --rebind"

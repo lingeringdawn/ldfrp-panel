@@ -69,16 +69,19 @@
               <button class="btn ghost sm" type="submit" title="换成新版本，配置不变">更新</button>
             </form>
             {{end}}
+
             {{if not .Revoked}}
-            <form method="post" action="/devices/{{.Device.ID}}/rebind" class="inline">
-              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-              <button class="btn ghost sm" type="submit" title="保留程序，换一套绑定">重绑</button>
-            </form>
-            <form method="post" action="/devices/{{.Device.ID}}/revoke" class="inline"
-                  data-confirm="撤销后这台设备立刻断开，需要重新添加才能再用。确定撤销？">
-              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-              <button class="btn ghost sm" type="submit">撤销</button>
-            </form>
+              {{if not .Online}}
+              <form method="post" action="/devices/{{.Device.ID}}/rebind" class="inline">
+                <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                <button class="btn ghost sm" type="submit" title="设备连不上面板时，用它换一套新身份重新连上">重新绑定</button>
+              </form>
+              {{end}}
+              <form method="post" action="/devices/{{.Device.ID}}/revoke" class="inline"
+                    data-confirm="撤销后这台设备立刻断开，需要重新添加才能再用。确定撤销？">
+                <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                <button class="btn ghost sm" type="submit">撤销</button>
+              </form>
             {{end}}
             <form method="post" action="/devices/{{.Device.ID}}/delete" class="inline"
                   data-confirm="删除后这条记录消失，那台机器上的程序需要重新添加。确定删除？">
@@ -105,7 +108,7 @@
   <ul class="hint" style="margin:8px 0 0;padding-left:20px;line-height:1.9">
     <li><strong>添加设备</strong> —— 第一次接入用。拿到一条命令，在那台机器上执行即可。</li>
     <li><strong>更新</strong> —— 这台机器的客户端有新版时出现。点一下拿到命令，执行后换成新版本，原来的配置不受影响。</li>
-    <li><strong>重绑</strong> —— 只换身份、不换程序。换了账号，或者这台机器在列表里被删过，就用它。</li>
+    <li><strong>重新绑定</strong> —— 设备连不上面板时出现。本地身份坏了、密钥失效、记录被删过，用它换一套新身份，不用重装程序。</li>
   </ul>
 </section>
 {{end}}
