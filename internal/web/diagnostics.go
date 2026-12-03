@@ -50,7 +50,7 @@ func (s *Server) renderDiagnostics(w http.ResponseWriter, r *http.Request, snap 
 	d["WarnCount"] = snap.report.WarnCount
 	d["FailCount"] = snap.report.FailCount
 	d["NodeGroups"] = snap.groups
-	d["RanAt"] = snap.at.Format("15:04:05")
+	d["RanAt"] = s.formatLocal(snap.at, "15:04:05")
 	d["Elapsed"] = snap.elapsed
 
 	// 有问题的排前面：失败 > 留意 > 通过。

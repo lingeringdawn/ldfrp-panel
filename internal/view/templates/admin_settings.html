@@ -19,6 +19,15 @@
       </label>
     </div>
 
+    <label class="field">
+      <span>显示时区</span>
+      <select name="site.timezone">
+        {{range .TimezoneOptions}}
+        <option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>
+        {{end}}
+      </select>
+      <em class="hint">数据库统一存 UTC，界面按这里转换。当前时间：{{.NowLocal}}</em>
+    </label>
     <h3 class="card-title" style="font-size:14px;margin-top:16px">注册</h3>
     <div class="checks" style="margin-bottom:10px">
       <label class="check">

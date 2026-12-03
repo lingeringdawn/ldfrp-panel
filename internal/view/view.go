@@ -30,7 +30,11 @@ type Renderer struct {
 //
 // 公共骨架放在 base.html，每个页面文件只定义 {{define "content"}} 块；
 // 解析时把 base 和页面一起交给 template.Parse，两边共用同一个命名空间。
-func New() (*Renderer, error) {
+//
+// timezone 返回当前的时区名（如 "Asia/Shanghai"）。
+// 用函数而不是直接传值：管理员在设置里改了时区后，
+// 已经解析好的模板不用重新构建。
+func New(timezone func() string) (*Renderer, error) {
 	funcs := template.FuncMap{
 		// add 与 slice 是模板里常用的小工具
 		"add": func(a, b int64) int64 { return a + b },
@@ -42,14 +46,21 @@ func New() (*Renderer, error) {
 			return s[i:]
 		},
 		"upper": strings.ToUpper,
-		// 把 UTC 时间戳转成本地时间显示
+		// 把 UTC 时间戳转成配置的时区显示
+		//
+		// 不能用 t.Local()：那跟着服务器走。服务器装在日本（UTC）时，
+		// 北京的管理员会看到差八小时的时间，排查时容易误判成数据是旧的。
 		"localTime": func(v string) string {
-			t, err := time.Parse("2006-01-02 15:04:05", v)
-			if err != nil || v == "" {
+			if v == "" {
 				return v
 			}
 
-			return t.Local().Format("2006-01-02 15:04")
+			t, err := time.Parse("2006-01-02 15:04:05", v)
+			if err != nil {
+				return v
+			}
+
+			return t.In(Timezone(timezone())).Format("2006-01-02 15:04")
 		},
 		// 字节数转人类可读
 		"humanBytes": func(n int64) string {

@@ -130,7 +130,9 @@ func run() error {
 	sessions := auth.NewManager(db)
 	events := hub.New()
 
-	renderer, err := view.New()
+	renderer, err := view.New(func() string {
+		return settings.Get("site.timezone")
+	})
 	if err != nil {
 		return fmt.Errorf("加载模板失败：%w", err)
 	}
@@ -284,7 +286,10 @@ func runOnce(
 // 超额的用户靠这个恢复：下发的配置里没有隧道，重置后下一次心跳
 // 就会重新拿到配置。
 func resetMonthlyTraffic(ctx context.Context, log *slog.Logger, db *store.DB, settings *store.Settings) {
-	month := time.Now().Format("2006-01")
+	// 按配置的时区算月份，不按服务器。
+	// 服务器在 UTC 时，北京时间 12-01 00:30 还是 UTC 的 11-30，
+	// 用 UTC 算会让月度重置晚整整一天。
+	month := time.Now().In(view.Timezone(settings.Get("site.timezone"))).Format("2006-01")
 
 	if settings.Get("traffic.reset_month") == month {
 		return

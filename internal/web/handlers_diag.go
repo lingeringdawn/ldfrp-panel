@@ -58,7 +58,7 @@ func (s *Server) diagnostics(force bool, r *http.Request) *diagSnapshot {
 			groups = append(groups, nodeGroup{
 				Name:     n.Name,
 				Online:   n.Online(),
-				At:       at,
+				At:       s.formatLocalStamp(at, "01-02 15:04:05"),
 				Checks:   checks,
 				Problems: np,
 				Passed:   npPassed,

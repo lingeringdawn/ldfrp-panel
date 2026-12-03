@@ -319,6 +319,8 @@ func (s *Server) adminGroupDelete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminSettingsPage(w http.ResponseWriter, r *http.Request) {
 	d := s.newPage(w, r, "设置", "admin-settings")
 	d["Settings"] = s.settings.All()
+	d["TimezoneOptions"] = timezoneOptions(s.settings.Get(timezoneSettingKey))
+	d["NowLocal"] = s.nowLocal().Format("2006-01-02 15:04:05 MST")
 
 	s.render(w, r, http.StatusOK, "admin_settings", d)
 }
@@ -334,6 +336,7 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 	// 只接受白名单键，避免表单里塞入任意设置项
 	allowed := []string{
 		"site.name",
+		"site.timezone",
 		"registration.enabled",
 		"registration.need_approval",
 		"tunnel.domain_suffix",

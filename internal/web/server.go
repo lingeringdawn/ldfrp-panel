@@ -48,6 +48,7 @@ type Server struct {
 	// 自检结果缓存：一次检查要发真实网络请求，不适合每次开页面都跑
 	diagMu    sync.Mutex
 	diagCache *diagSnapshot
+
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
 	localCA *cert.LocalCA
 	sessions *auth.Manager

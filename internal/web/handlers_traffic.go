@@ -55,7 +55,12 @@ func (s *Server) trafficSeries(ctx context.Context, userID int64, days int) ([]T
 
 	var totalIn, totalOut int64
 
-	now := time.Now()
+	// 用 UTC 定日期，和 store.Today() 保持一致。
+	//
+	// 流量是按 UTC 自然日切分的（见 store.TrafficRecorder），
+	// 这里如果跟着服务器时区走，跨过零点那几小时就会出现
+	// 「页面列了 12-03，数据其实记在 12-02」的错位。
+	now := time.Now().UTC()
 
 	for i := days - 1; i >= 0; i-- {
 		day := now.AddDate(0, 0, -i).Format("2006-01-02")

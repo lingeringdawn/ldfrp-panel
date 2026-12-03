@@ -173,6 +173,12 @@ var defaultSettings = map[string]string{
 	"site.name":     "LDFRP",
 	"site.tagline":  "内网穿透控制台",
 
+	// 显示时区。
+	//
+	// 数据库里一律存 UTC，这里只决定「显示成几点」。
+	// 服务器可能在任何时区，跟着服务器走会让界面上的时间对不上管理员的表。
+	"site.timezone": "Asia/Shanghai",
+
 	// 注册
 	"registration.enabled":       "1",
 	"registration.default_group": "default",
