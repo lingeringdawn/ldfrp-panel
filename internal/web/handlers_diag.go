@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
@@ -42,6 +41,18 @@ func (s *Server) diagnostics(force bool, r *http.Request) *diagSnapshot {
 		Nodes:    s.nodes,
 		Tunnels:  s.tunnels,
 		Version:  s.version,
+		CertStatus: func(suffix string) (bool, string, int) {
+			if s.tunnelCerts == nil {
+				return false, "", 0
+			}
+
+			st := s.tunnelCerts.Status(suffix)
+			if !st.HasCert {
+				return false, "", 0
+			}
+
+			return true, st.NotAfter.Format("2006-01-02"), st.DaysLeft
+		},
 	})
 
 	var groups []nodeGroup
@@ -93,44 +104,11 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 
 	caFile := ""
 
-	var certHas bool
-
-	var certNotAfter string
-
-	var certDaysLeft int
-
-	// 证书按节点算：取第一台有后缀的节点作为代表。
-	// 多节点各有后缀时，自检的证书项只报其中一套，其余靠设置页逐台看。
-	if s.tunnelCerts != nil {
-		if list, err := s.nodes.List(r.Context()); err == nil {
-			for _, n := range list {
-				suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), ".")
-
-				if suffix == "" {
-					continue
-				}
-
-				st := s.tunnelCerts.Status(suffix)
-				certHas = st.HasCert
-				certDaysLeft = st.DaysLeft
-
-				if st.HasCert {
-					certNotAfter = st.NotAfter.Format("2006-01-02")
-				}
-
-				break
-			}
-		}
-	}
-
 	return selfcheck.PanelConfig{
 		LocalNodeEnabled: s.LocalEnabled(),
 		LocalEntryHTTP:   settingInt(s, setLocalHTTPPort, 80),
 		LocalEntryHTTPS:  settingInt(s, setLocalHTTPS, 443),
 		LocalBindPort:    settingInt(s, setLocalBind, 7000),
-		CertHas:          certHas,
-		CertNotAfter: certNotAfter,
-		CertDaysLeft: certDaysLeft,
 		Listen:       s.cfg.Listen,
 		DataDir:      s.cfg.DataDir,
 		Domain:       s.cfg.Domain,

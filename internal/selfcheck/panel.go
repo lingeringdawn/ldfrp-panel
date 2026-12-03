@@ -19,6 +19,10 @@ type PanelOptions struct {
 	Nodes    *store.Nodes
 	Tunnels  *store.Tunnels
 	Version  string
+
+	// CertStatus 查询某个域名后缀的证书状态。
+	// 为 nil 时跳过证书检查（比如只跑部分检查的场合）。
+	CertStatus func(suffix string) (has bool, notAfter string, daysLeft int)
 }
 
 // PanelConfig 是控制台自身的关键配置（避免让 selfcheck 依赖 config 包）。
@@ -35,10 +39,6 @@ type PanelConfig struct {
 	PublicURL    string
 	TunnelDomain string
 
-	// 隧道证书状态。没有证书时 CertHas 为假。
-	CertHas      bool
-	CertNotAfter string
-	CertDaysLeft int
 
 	// 本机节点：启用时检查它和面板自己的端口有没有重叠
 	LocalNodeEnabled bool
@@ -55,6 +55,7 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 	checkCert(r, o.Config)
 	checkLocalPorts(r, o.Config)
 	checkTunnelDomain(r, o.Config)
+	checkTunnelCert(ctx, r, o)
 	checkNodes(ctx, r, o)
 	// 端口探测放在节点检查之后：先让用户知道节点在不在线，
 	// 再谈「在线但端口连不上」
@@ -140,45 +141,59 @@ func checkTunnelDomain(r *diag.Report, cfg PanelConfig) {
 	}
 
 	r.OKCheck("tunnel-domain", "隧道域名", cfg.TunnelDomain)
-
-	checkTunnelCert(r, cfg)
 }
 
-// checkTunnelCert 检查隧道证书。
+// checkTunnelCert 逐节点检查隧道证书。
 //
-// 隧道域名必须给访问者一张浏览器天然信任的证书。自签的证书浏览器不认，
-// 每个访问者都要先往自己机器里装根证书——把地址发给别人时没法这么要求。
-func checkTunnelCert(r *diag.Report, cfg PanelConfig) {
-	if !cfg.CertHas {
-		r.Fail("tunnel-cert", "隧道证书",
-			"还没有证书",
-			"没有证书时 HTTP / HTTPS 隧道建不了：访问者会看到证书错误",
-			"在「设置」的「隧道证书」里申请，面板会给出需要的 DNS 记录")
-
+// 每台节点有自己的域名后缀和证书，所以要分开报：只抽查一台会漏掉
+// 「A 的证书快到期、B 的还没配」这种情况。
+func checkTunnelCert(ctx context.Context, r *diag.Report, o PanelOptions) {
+	if o.CertStatus == nil {
 		return
 	}
 
-	suffix := strings.TrimPrefix(strings.TrimPrefix(cfg.TunnelDomain, "*."), ".")
+	list, err := o.Nodes.List(ctx)
+	if err != nil {
+		return
+	}
 
-	switch {
-	case cfg.CertDaysLeft <= 0:
-		r.Fail("tunnel-cert", "隧道证书",
-			fmt.Sprintf("证书 %s 已经过期", cfg.CertNotAfter),
-			"访问隧道会看到证书错误，HTTPS 隧道实际上不可用",
-			"在「设置」的「隧道证书」里重新验证" )
+	for _, n := range list {
+		suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), ".")
 
-	case cfg.CertDaysLeft <= 30:
-		r.Warn("tunnel-cert", "隧道证书",
-			fmt.Sprintf("证书 %s 到期，还有 %d 天", cfg.CertNotAfter, cfg.CertDaysLeft),
-			"泛域名证书只能用 DNS 验证续期，到期后访问会报证书错误",
-			"趁现在去「设置」页的「隧道证书」里重新验证一次")
+		if suffix == "" {
+			continue
+		}
 
-	default:
-		r.OKCheck("tunnel-cert", "隧道证书",
-			fmt.Sprintf("有效期到 %s（还有 %d 天），覆盖 *.%s", cfg.CertNotAfter, cfg.CertDaysLeft, suffix))
+		has, notAfter, daysLeft := o.CertStatus(suffix)
+
+		id := "tunnel-cert-" + fmt.Sprint(n.ID)
+		title := "隧道证书（" + n.Name + "）"
+
+		switch {
+		case !has:
+			r.Fail(id, title,
+				"还没有证书",
+				"这台节点上的 HTTP / HTTPS 隧道无法提供可信的 TLS",
+				"在「设置」的「隧道证书」里为这台节点申请")
+
+		case daysLeft <= 0:
+			r.Fail(id, title,
+				fmt.Sprintf("证书 %s 已过期", notAfter),
+				"访问这台节点上的隧道会看到证书错误",
+				"在「设置」的「隧道证书」里重新验证")
+
+		case daysLeft <= 30:
+			r.Warn(id, title,
+				fmt.Sprintf("证书 %s 到期，还有 %d 天", notAfter, daysLeft),
+				"泛域名证书只能用 DNS 验证续期",
+				"在「设置」的「隧道证书」里重新验证")
+
+		default:
+			r.OKCheck(id, title,
+				fmt.Sprintf("有效期至 %s（%d 天），覆盖 *.%s", notAfter, daysLeft, suffix))
+		}
 	}
 }
-
 // checkNodes 检查节点健康状况。
 func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 	list, err := o.Nodes.List(ctx)
