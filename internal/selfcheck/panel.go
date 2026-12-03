@@ -181,7 +181,8 @@ func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 	}
 
 	if len(offline) == 0 && len(unsynced) == 0 {
-		r.OKCheck("nodes", "节点", fmt.Sprintf("%d 个节点都在线，配置也已生效", len(list)))
+		r.OKCheck("nodes", "节点", fmt.Sprintf("%d 个节点全部在线且配置已生效（判定依据：%d 秒内有心跳）",
+			len(list), store.NodeOnlineWindow))
 	}
 }
 

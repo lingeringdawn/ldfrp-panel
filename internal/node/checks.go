@@ -77,9 +77,13 @@ func (p *prober) checkDataDir() {
 }
 
 // PortResult 是一次端口绑定的结果。
+//
+// Label 说明这个端口是干什么的（bind / vhost / entry-http …）。
+// 排查时最需要的就是「哪个端口对应哪个用途」，只给数字看不出来。
 type PortResult struct {
-	Port int
-	Err  error
+	Port  int
+	Label string
+	Err   error
 }
 
 // recordPorts 记录端口绑定结果。
@@ -104,13 +108,17 @@ func (p *prober) recordPorts(results []PortResult) {
 
 		for _, r := range results {
 			if r.Port > 0 {
-				ports = append(ports, fmt.Sprintf("%d", r.Port))
+				if r.Label != "" {
+					ports = append(ports, fmt.Sprintf("%s %d", r.Label, r.Port))
+				} else {
+					ports = append(ports, fmt.Sprintf("%d", r.Port))
+				}
 			}
 		}
 
 		p.add(diag.Check{
 			ID: "node-ports", Title: "节点用到的端口", Level: diag.LevelOK,
-			Detail: "已绑定 " + strings.Join(ports, "、"),
+			Detail: "已绑定：" + strings.Join(ports, "、"),
 		})
 
 		return
@@ -166,7 +174,7 @@ func (p *prober) recordFrps(running bool, appliedVersion int, err error) {
 
 	p.add(diag.Check{
 		ID: "node-frps", Title: "节点的转发服务", Level: diag.LevelOK,
-		Detail: "正在运行",
+		Detail: fmt.Sprintf("正在运行（frps，配置版本 %d）", appliedVersion),
 	})
 }
 
@@ -218,7 +226,7 @@ func (p *prober) recordCert(version int, domains int, err error) {
 
 	p.add(diag.Check{
 		ID: "node-cert", Title: "访问时的安全提示", Level: diag.LevelOK,
-		Detail: fmt.Sprintf("证书已就位，可用于 %d 个域名", domains),
+		Detail: fmt.Sprintf("证书已就位，覆盖 %d 个域名（版本 %d）", domains, version),
 	})
 }
 

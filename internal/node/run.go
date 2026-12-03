@@ -165,12 +165,13 @@ func specPortResults(s *Spec) []PortResult {
 		return nil
 	}
 
+	// 标上角色：排查时「哪个端口对应哪个用途」比端口号本身更重要
 	return []PortResult{
-		{Port: s.BindPort},
-		{Port: s.VhostHTTPPort},
-		{Port: s.VhostHTTPSPort},
-		{Port: s.EntryHTTPPort},
-		{Port: s.EntryHTTPSPort},
+		{Port: s.BindPort, Label: "frpc 接入"},
+		{Port: s.VhostHTTPPort, Label: "vhost-http(仅本机)"},
+		{Port: s.VhostHTTPSPort, Label: "vhost-https(仅本机)"},
+		{Port: s.EntryHTTPPort, Label: "入口-http"},
+		{Port: s.EntryHTTPSPort, Label: "入口-https"},
 	}
 }
 
