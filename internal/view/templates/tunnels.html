@@ -138,14 +138,23 @@
             {{if $.Devices}}
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/bind" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              {{$row := .}}
               <select name="device_id" onchange="this.form.submit()" class="mini">
-                <option value="0">解绑</option>
+                <option value="0" {{if not $row.BoundDevice}}selected{{end}}>未绑定</option>
                 {{range $.Devices}}
-                <option value="{{.ID}}" {{if and $.Tunnel.DeviceID (eq $.Tunnel.DeviceID .ID)}}selected{{end}}>{{.Name}}</option>
+                <option value="{{.ID}}" {{if eq $row.BoundDevice .ID}}selected{{end}}>{{.Name}}{{if not .Online}}（离线）{{end}}</option>
                 {{end}}
               </select>
             </form>
             {{end}}
+            <form method="post" action="/tunnels/{{.Tunnel.ID}}/toggle" class="inline">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              {{if .Enabled}}
+              <button class="btn ghost sm" type="submit" title="停用后不再下发到设备，配置保留">停用</button>
+              {{else}}
+              <button class="btn ghost sm" type="submit" title="重新启用这条隧道">启用</button>
+              {{end}}
+            </form>
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/delete" class="inline"
                   data-confirm="确定删除这条隧道？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

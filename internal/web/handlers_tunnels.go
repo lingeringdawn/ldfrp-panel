@@ -115,6 +115,9 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 			"DeviceName": deviceName,
 			"TypeLabel":  strings.ToUpper(t.Type),
 			"Bound":      t.Bound(),
+			"Enabled":    t.Enabled,
+			// 模板里不能比较 *int64 和 int64，转成 0 表示未绑定
+			"BoundDevice": boundDeviceID(t),
 		})
 	}
 
@@ -659,3 +662,66 @@ func newRefreshEvent() (hub.Event, error) {
 
 var _ = errors.Is
 var _ = frpc.Build
+
+// tunnelToggle 启用或停用一条隧道。
+//
+// 停用不等于删除：端口和域名留着，只是不再下发给设备。
+// 用户想临时关掉一个服务、又不想丢掉配置时用它。
+func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	ctx := r.Context()
+	user := userFrom(r)
+
+	tunnel, err := s.tunnels.Find(ctx, id)
+	if err != nil || tunnel.UserID != user.ID {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	want := !tunnel.Enabled
+
+	if err := s.tunnels.SetEnabled(ctx, id, want); err != nil {
+		s.log.Error("切换隧道状态失败", "err", err)
+		setFlash(w, flashErr, "操作失败")
+
+		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+
+		return
+	}
+
+	// 设备要立刻按新配置重建代理，不能等下一次心跳
+	s.notifyDevice(tunnel.DeviceID)
+	s.notifyLocalNode()
+
+	if want {
+		setFlash(w, flashOK, "已启用 "+tunnel.Name)
+	} else {
+		setFlash(w, flashOK, "已停用 "+tunnel.Name)
+	}
+
+	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+}
+// boundDeviceID 把可能为空的归属设备转成 0 或它的 ID。
+//
+// 模板的 eq 要求两边类型一致，而 DeviceID 是 *int64；
+// 直接比较会得到 "incompatible types for comparison"。
+func boundDeviceID(t *store.Tunnel) int64 {
+	if t.DeviceID == nil {
+		return 0
+	}
+
+	return *t.DeviceID
+}

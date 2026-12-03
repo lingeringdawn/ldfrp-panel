@@ -179,6 +179,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /tunnels", s.requireUser(s.tunnelCreate))
 	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireUser(s.tunnelDelete))
 	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireUser(s.tunnelBind))
+	s.mux.HandleFunc("POST /tunnels/{id}/toggle", s.requireUser(s.tunnelToggle))
 
 	// 管理员
 	s.mux.HandleFunc("GET /nodes", s.requireAdmin(s.nodesPage))

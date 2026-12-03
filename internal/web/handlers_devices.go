@@ -164,11 +164,17 @@ func (s *Server) deviceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 设备上还挂着隧道时，把隧道解绑而不是拦着不让删。
+	//
+	// 原来这里直接拒绝，理由是不想留下「隧道指向一台不存在的机器」。
+	// 可数据库里 device_id 本来就是 ON DELETE SET NULL，删设备时它会
+	// 自动变 NULL——拦一道反而让人删不掉一台确定不要的机器。
 	if ts, err := s.tunnels.ListByDevice(ctx, user.ID, id); err == nil && len(ts) > 0 {
-		setFlash(w, flashErr, "这台设备上还有隧道，先删掉隧道再删设备")
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
-
-		return
+		if err := s.tunnels.ReleaseDevice(ctx, id); err != nil {
+			s.log.Warn("解绑设备上的隧道失败", "err", err)
+		} else {
+			s.log.Info("删除设备前已解绑隧道", "device_id", id, "tunnels", len(ts))
+		}
 	}
 
 	// 先确认这台设备属于当前用户，避免越权删别人的

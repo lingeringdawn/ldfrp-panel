@@ -325,3 +325,11 @@ func boolInt(v bool) int {
 
 	return 0
 }
+
+// SetEnabled 启用或停用一条隧道。
+func (r *Tunnels) SetEnabled(ctx context.Context, id int64, enabled bool) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE tunnels SET enabled = ? WHERE id = ?`, boolInt(enabled), id)
+
+	return err
+}
