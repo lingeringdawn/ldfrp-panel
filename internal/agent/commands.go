@@ -99,9 +99,17 @@ func downloadTo(url, near string) (string, error) {
 
 	name := tmp.Name()
 
+	// 成功后这个文件要交给调用方去替换，不能删。
+	// 无条件删是之前的写法——函数返回时临时文件已经没了，
+	// 后面的 rename 直接报 no such file or directory。
+	keep := false
+
 	defer func() {
 		tmp.Close()
-		os.Remove(name)
+
+		if !keep {
+			os.Remove(name)
+		}
 	}()
 
 	resp, err := http.Get(url) //nolint:gosec // 地址来自自己的面板
@@ -127,6 +135,8 @@ func downloadTo(url, near string) (string, error) {
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
+
+	keep = true
 
 	return name, nil
 }
