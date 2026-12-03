@@ -1,17 +1,17 @@
 {{define "content"}}
 <section class="card" style="border-left:3px solid #d97706">
-  <h3 class="card-title" style="font-size:14px">记得在云服务商那边放行端口</h3>
+  <h3 class="card-title" style="font-size:14px">端口放行</h3>
   <p class="hint" style="margin:4px 0 0">
-    这件事只能由你在云服务商的控制台操作，面板代替不了。
-    如果漏了，表现是：节点看起来在线、这一页也一切正常，但客户端连不上、隧道打不开。
+    端口放行在云服务商的控制台配置，面板无法代为操作。
+    未放行时节点仍显示在线，但客户端连接和隧道访问都会失败。
   </p>
   <p class="hint" style="margin:6px 0 0">
-    每台节点都要放行三类端口：<strong>客户端连接用的端口</strong>、
-    <strong>对外服务的 HTTP / HTTPS 端口</strong>、
-    <strong>给 TCP / UDP 隧道用的端口段</strong>。具体数字看下面每行「端口」那列：接入端口给客户端连，入口端口给访客访问。
+    每台节点需要放行三类端口：<strong>客户端连接端口</strong>、
+    <strong>HTTP / HTTPS 对外端口</strong>、
+    <strong>TCP / UDP 隧道端口段</strong>。具体数值见下方「端口」列。
   </p>
   <p class="hint" style="margin:6px 0 0">
-    不确定开没开？去「自检」页，那里的「节点端口通不通」会实际连一次，直接告诉你通不通。
+    「自检」页的「节点端口通不通」会从面板发起一次实际连接，可用于确认放行是否生效。
   </p>
 </section>
 
@@ -63,24 +63,24 @@
       </p>
 
               <p class="hint" style="margin:16px 0 6px">
-          端口。不改就用默认值；和那台机器上已有的服务撞了，在这里改掉再装，省得装完连不上再回来调。
+          端口在安装时确定。留空则使用默认值。
         </p>
 
         <div class="row3">
           <label class="field">
             <span>客户端连接端口</span>
             <input name="bind_port" type="number" min="1" max="65535" placeholder="7000">
-            <em class="hint">客户端通过它连上来，必须能在公网访问</em>
+            <em class="hint">客户端通过此端口连接，需要公网可达</em>
           </label>
           <label class="field">
             <span>HTTP 对外端口</span>
             <input name="entry_http_port" type="number" min="0" max="65535" placeholder="80">
-            <em class="hint">访客用 http 访问隧道时走这个，0 表示不开</em>
+            <em class="hint">HTTP 方式访问隧道时使用，0 表示不启用</em>
           </label>
           <label class="field">
             <span>HTTPS 对外端口</span>
             <input name="entry_https_port" type="number" min="0" max="65535" placeholder="443">
-            <em class="hint">访客用 https 访问隧道时走这个，0 表示不开</em>
+            <em class="hint">HTTPS 方式访问隧道时使用，0 表示不启用</em>
           </label>
         </div>
 
@@ -88,12 +88,12 @@
           <label class="field">
             <span>内部转发端口</span>
             <input name="vhost_http_port" type="number" min="0" max="65535" placeholder="8080">
-            <em class="hint">只在节点本机监听，不对外开放，一般不用改</em>
+            <em class="hint">仅在节点本机监听，不对外开放</em>
           </label>
           <label class="field">
             <span>TCP / UDP 隧道端口段</span>
             <input name="allow_ports" maxlength="255" placeholder="30000-39999">
-            <em class="hint">这类隧道会从这段里分配端口，整段都要在防火墙放行</em>
+            <em class="hint">这类隧道从本段分配端口，需要放行整段</em>
           </label>
         </div>
 

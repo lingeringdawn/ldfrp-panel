@@ -189,7 +189,7 @@ say "已安装 $BIN_DIR/ldfrpd"
 
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
-    *) warn "$BIN_DIR 不在 PATH 里，建议加进 ~/.profile 或 ~/.zshrc" ;;
+    *) warn "$BIN_DIR 不在 PATH 中，如需直接调用可加入 ~/.profile 或 ~/.zshrc" ;;
 esac
 
 # ---- 绑定 ----

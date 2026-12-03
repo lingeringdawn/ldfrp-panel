@@ -122,7 +122,7 @@ func checkTunnelDomain(r *diag.Report, cfg PanelConfig) {
 			"还没设置隧道用的域名",
 			"之后建 HTTP / HTTPS 隧道时得手动想一个域名，也没法自动配好证书",
 			"去「设置」页填上，比如 frp.你的域名.com",
-			"填完记得把这个域名指向节点的公网地址，否则访问会打不开")
+			"这个域名需要解析到节点的公网地址，否则访问无法到达")
 
 		return
 	}
@@ -142,7 +142,7 @@ func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 	if len(list) == 0 {
 		r.Fail("nodes", "节点",
 			"还没有任何节点",
-			"面板本身不负责转发流量，必须有一台节点在跑，隧道才能通",
+			"面板本身不转发流量，需要至少一个节点才能建立隧道",
 			"去「节点」页点「添加节点」，把生成的命令贴到一台有公网 IP 的机器上执行")
 
 		return
@@ -170,7 +170,7 @@ func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 			"可能是那台机器上的程序停了、机器本身断网，或者它连不到面板所在的地址",
 			"到那台机器上确认程序还在跑：systemctl status ldfrpd-node",
 			"看它最近报了什么错：journalctl -u ldfrpd-node -n 50",
-			"如果面板地址或端口改过，那台机器也要跟着改，否则它会一直连不上")
+			"面板地址或端口变更后，节点需要同步更新配置，否则无法建立连接")
 	}
 
 	if len(unsynced) > 0 {
