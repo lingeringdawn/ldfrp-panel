@@ -18,7 +18,7 @@
     <p class="hint" style="margin:4px 0 8px">{{.CommandHint}}</p>
     <pre class="cmd" data-copy="{{.AgentCommand}}">{{.AgentCommand}}</pre>
     <p class="hint" style="margin:10px 0 4px">Windows（PowerShell）：</p>
-    <pre class="cmd" data-copy="irm {{.PanelURL}}/install-agent.ps1 | iex">irm {{.PanelURL}}/install-agent.ps1 | iex</pre>
+    <pre class="cmd" data-copy="{{.WindowsCommand}}">{{.WindowsCommand}}</pre>
   </div>
   {{end}}
 

@@ -41,8 +41,17 @@ $ErrorActionPreference = "Stop"
 
 $Version = "__VERSION__"
 $Source  = "__SOURCE__"
-$Panel   = Read-Host "控制台地址（例如 https://panel.example.com）"
-$Token = Read-Host "设备令牌"
+
+# 参数优先从环境变量取。
+#
+# 面板给的是一条完整命令，用 irm 管道到 iex 执行——这条路径没法传脚本参数
+# （iex 执行的是字符串，没有参数位），所以用环境变量在管道前设好。
+# 没设才交互式问，方便单独运行脚本。
+$Panel = $env:LDFRP_PANEL
+$Token = $env:LDFRP_TOKEN
+
+if (-not $Panel) { $Panel = Read-Host "控制台地址（例如 http://1.2.3.4:8443）" }
+if (-not $Token) { $Token = Read-Host "设备令牌" }
 
 if (-not $Panel) { Write-Error "必须填写控制台地址"; exit 1 }
 if (-not $Token) { Write-Error "必须填写设备令牌"; exit 1 }

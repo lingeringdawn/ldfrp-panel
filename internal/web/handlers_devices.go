@@ -65,6 +65,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 		d["AgentCommand"] = cmd
 		d["CommandTitle"] = r.URL.Query().Get("title")
 		d["CommandHint"] = r.URL.Query().Get("hint")
+		d["WindowsCommand"] = s.windowsAgentCommand(r, cmd)
 	}
 
 	limit := s.deviceLimit(r)

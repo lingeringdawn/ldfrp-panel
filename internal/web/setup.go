@@ -231,9 +231,41 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 				base, base, token,
 			)
 		}
+
+		if cmd, ok := d["AgentCommand"].(string); ok && cmd != "" {
+			d["WindowsCommand"] = s.windowsAgentCommand(r, cmd)
+		}
 	}
 
 	s.render(w, r, http.StatusOK, "setup", d)
+}
+
+// windowsAgentCommand 由带令牌的 Linux 命令推出等价的 PowerShell 命令。
+//
+// 两条命令必须完全等价：用户看的是同一块界面，不该一条能一键跑、
+// 另一条还要手动输入面板地址和令牌。
+//
+// PowerShell 的 irm | iex 没有参数位（iex 执行的是字符串），
+// 所以令牌和地址用环境变量在管道前设好，脚本优先读环境变量。
+func (s *Server) windowsAgentCommand(r *http.Request, linuxCmd string) string {
+	base := s.publicURL(r)
+	_ = linuxCmd
+
+	token := ""
+	if i := strings.Index(linuxCmd, "--token="); i >= 0 {
+		token = linuxCmd[i+len("--token="):]
+		if j := strings.IndexAny(token, " \t"); j >= 0 {
+			token = token[:j]
+		}
+	}
+
+	if token == "" {
+		return "irm " + base + "/install-agent.ps1 | iex"
+	}
+
+	return `$env:LDFRP_PANEL="` + base + `"; ` +
+		`$env:LDFRP_TOKEN="` + token + `"; ` +
+		`irm ` + base + `/install-agent.ps1 | iex`
 }
 
 // issueDeviceToken 为当前用户生成一条设备绑定令牌。
