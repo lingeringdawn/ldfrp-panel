@@ -197,6 +197,11 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("更新设备心跳失败", "err", err)
 	}
 
+	// 设备带着新版本连回来了：这次更新才算真的完成
+	if req.Version != "" {
+		s.commands.markReady(dev.ID, req.Version)
+	}
+
 	user, err := s.users.FindByID(ctx, dev.UserID)
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, agentHeartbeatResp{Message: "用户不存在"})

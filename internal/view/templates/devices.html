@@ -127,14 +127,15 @@
     function label(action, status, message, version) {
         if (status === 'pending') { return action === 'update' ? '等待设备响应…' : '等待设备响应…'; }
         if (status === 'running') { return action === 'update' ? '正在更新…' : '正在重新绑定…'; }
-        if (status === 'success') { return message || '已完成'; }
+        if (status === 'success') { return message || '新版本已就位，正在重启'; }
+        if (status === 'ready') { return message || '已重新连接'; }
         if (status === 'failed') { return '失败：' + (message || '未知原因'); }
         return '';
     }
 
     function cls(status) {
         if (status === 'failed') { return 'off'; }
-        if (status === 'success') { return 'ok'; }
+        if (status === 'success' || status === 'ready') { return 'ok'; }
         return 'warn';
     }
 

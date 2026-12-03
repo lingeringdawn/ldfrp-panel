@@ -20,7 +20,8 @@ import (
 const (
 	cmdPending = "pending" // 已下发，设备还没回应
 	cmdRunning = "running" // 设备开始执行
-	cmdSuccess = "success" // 执行完成
+	cmdSuccess = "success" // 新版本已就位，进程即将退出
+	cmdReady   = "ready"   // 重启完成，已带着新版本重新连上
 	cmdFailed  = "failed"  // 执行失败
 )
 
@@ -42,8 +43,11 @@ type CommandState struct {
 }
 
 // Done 表示这次操作已经结束（无论成败）。
+//
+// success 不算结束：那一步只说明新文件放好了、进程正要退出，
+// 设备还没重新连上来。真正结束是 ready 或 failed。
 func (c *CommandState) Done() bool {
-	return c.Status == cmdSuccess || c.Status == cmdFailed
+	return c.Status == cmdReady || c.Status == cmdFailed
 }
 
 // commandBoard 记录每台设备当前的指令状态。
@@ -129,4 +133,27 @@ func (b *commandBoard) clear(deviceID int64) {
 	defer b.mu.Unlock()
 
 	delete(b.state, deviceID)
+}
+
+// markReady 在设备带着新版本重新连上时把状态收尾。
+//
+// 「正在重启」不是终点：进程退出后由服务管理器拉起，再重新注册、
+// 重新心跳。等到心跳里的版本对上了，才能说这件事真的成了。
+func (b *commandBoard) markReady(deviceID int64, version string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	cur, ok := b.state[deviceID]
+	if !ok || cur.Status != cmdSuccess {
+		return
+	}
+
+	// 版本对不上说明它连回来的是旧版本，别急着宣告成功
+	if cur.Version != "" && version != "" && cur.Version != version {
+		return
+	}
+
+	cur.Status = cmdReady
+	cur.Message = "已重新连接"
+	cur.Updated = time.Now()
 }

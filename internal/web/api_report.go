@@ -44,7 +44,7 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 只接受已知状态，避免设备把任意字符串写进来
+	// 只接受设备能报的状态。ready 是面板自己判定的，设备不能直接报
 	switch req.Status {
 	case cmdRunning, cmdSuccess, cmdFailed:
 	default:
