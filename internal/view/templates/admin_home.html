@@ -48,15 +48,14 @@
   {{if .Nodes}}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>名称</th><th>地址</th><th>状态</th><th>端口</th><th>隧道</th></tr></thead>
+      <thead><tr><th>名称</th><th>地址</th><th>状态</th><th>端口</th></tr></thead>
       <tbody>
         {{range .Nodes}}
         <tr>
-          <td>{{.Node.Name}}{{if .Node.IsLocal}}<span class="pill">本机</span>{{end}}</td>
+          <td>{{.Name}}{{if .IsLocal}} <span class="pill">本机</span>{{end}}</td>
           <td class="mono">{{.Address}}</td>
           <td>{{if .Online}}<span class="pill ok">在线</span>{{else}}<span class="pill off">离线</span>{{end}}</td>
-          <td class="hint">接入 {{.Node.BindPort}}<br>入口 {{if gt .Node.EntryHTTPPort 0}}{{.Node.EntryHTTPPort}}{{else}}—{{end}} / {{if gt .Node.EntryHTTPSPort 0}}{{.Node.EntryHTTPSPort}}{{else}}—{{end}}</td>
-          <td>{{.Tunnels}}</td>
+          <td class="hint">接入 {{.BindPort}}<br>入口 {{if gt .EntryHTTPPort 0}}{{.EntryHTTPPort}}{{else}}—{{end}} / {{if gt .EntryHTTPSPort 0}}{{.EntryHTTPSPort}}{{else}}—{{end}}</td>
         </tr>
         {{end}}
       </tbody>
