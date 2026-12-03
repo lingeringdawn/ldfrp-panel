@@ -20,6 +20,14 @@
   <div class="flash warn">隧道数量已达上限。</div>
   {{end}}
 
+  {{if not .DomainSuffix}}
+  <div class="flash warn">
+    HTTP / HTTPS 隧道需要一个域名后缀才能访问，现在还空着。
+    {{if .IsAdmin}}到 <a href="/admin/settings">设置</a> 里填上你的域名后缀，再把该后缀的泛解析指向节点。{{else}}需要管理员在设置里配置，配置好之后这两类隧道才能用。{{end}}
+    TCP / UDP 隧道按「地址:端口」访问，不受影响。
+  </div>
+  {{end}}
+
   {{if .Nodes}}
   <div id="new-tunnel" hidden>
     <form method="post" action="/tunnels" class="form">
