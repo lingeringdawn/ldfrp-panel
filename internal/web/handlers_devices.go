@@ -130,7 +130,18 @@ func (s *Server) devicePairCreate(w http.ResponseWriter, r *http.Request) {
 	base := s.publicURL(r)
 	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base + " --token=" + token
 
-	http.Redirect(w, r, "/devices?cmd="+url.QueryEscape(cmd), http.StatusSeeOther)
+	// 标题和说明也要传：模板里这两处是变量，不传就渲染成空白，
+	// 用户只会看到一段没有上下文的命令
+	q := url.Values{}
+	q.Set("cmd", cmd)
+	q.Set("title", "在要接入的那台机器上执行")
+	q.Set("hint", "命令里已经带了绑定令牌，复制粘贴即可。只显示这一次，10 分钟内有效。")
+
+	if fromSetup {
+		q.Set("from", "setup")
+	}
+
+	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
 
 // deviceDelete 删除设备，有隧道绑定时不允许。
