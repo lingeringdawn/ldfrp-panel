@@ -423,3 +423,96 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
   color: inherit; white-space: nowrap; font-size: 13px;
 }
 .btn-ghost:hover { border-color: var(--accent, #3b82f6); }
+
+/* ---- 自检页 ---- */
+
+/* 概览：三个数字比一行文字更容易一眼扫到 */
+.diag-stats {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 0;
+}
+
+.diag-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e3e3e8);
+  background: var(--bg-soft, #fafafa);
+}
+
+.diag-stat-num {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-stat-label {
+  font-size: 12px;
+  color: var(--muted, #6b7280);
+  margin-top: 2px;
+}
+
+.diag-stat-ok   .diag-stat-num { color: var(--ok, #16a34a); }
+.diag-stat-warn .diag-stat-num { color: #d97706; }
+.diag-stat-fail .diag-stat-num { color: var(--danger, #dc2626); }
+
+/* 问题项之间留白，块本身也要能立住 */
+.diag + .diag {
+  margin-top: 10px;
+}
+
+.diag {
+  padding: 10px 12px;
+  margin: 0;
+  background: var(--bg, #fff);
+}
+
+/* 通过的项压成一行，不占版面 */
+.diag-passed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.diag-passed-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.diag-passed-item:nth-child(odd) {
+  background: var(--bg-soft, #fafafa);
+}
+
+.diag-passed-mark {
+  color: var(--ok, #16a34a);
+  font-weight: 700;
+  flex: none;
+}
+
+.diag-passed-title {
+  font-weight: 500;
+  flex: none;
+  min-width: 140px;
+}
+
+.diag-passed-detail {
+  color: var(--muted, #6b7280);
+  word-break: break-word;
+}
+
+@media (max-width: 720px) {
+  .diag-stats { flex-direction: column; }
+  .diag-passed-item { flex-wrap: wrap; }
+  .diag-passed-title { min-width: 0; }
+}

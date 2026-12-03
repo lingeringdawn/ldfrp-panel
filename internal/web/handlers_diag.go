@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
 	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
@@ -9,12 +10,31 @@ import (
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
-// diagnosticsPage 展示部署自检结果。
+
+// diagSnapshot 是一份自检快照。
+type diagSnapshot struct {
+	report   *diag.Report
+	groups   []nodeGroup
+	problems []diag.Check
+	passed   []diag.Check
+	at       time.Time
+	elapsed  string
+}
+
+// diagnostics 取一份自检结果，force 为真时重新跑。
 //
-// 这个页面的目标不是「列一堆指标」，而是把「现象和原因之间距离很远」
-// 的那些问题摊开：为什么隧道不通、为什么证书报警、为什么域名连不上。
-func (s *Server) diagnosticsPage(w http.ResponseWriter, r *http.Request) {
+// 缓存放在内存里：面板重启后第一次打开页面会重跑一次，之后都是秒开。
+func (s *Server) diagnostics(force bool, r *http.Request) *diagSnapshot {
+	s.diagMu.Lock()
+	defer s.diagMu.Unlock()
+
+	if !force && s.diagCache != nil {
+		return s.diagCache
+	}
+
 	ctx := r.Context()
+
+	started := time.Now()
 
 	report := selfcheck.RunPanel(ctx, selfcheck.PanelOptions{
 		Config:   s.selfCheckConfig(r),
@@ -23,15 +43,6 @@ func (s *Server) diagnosticsPage(w http.ResponseWriter, r *http.Request) {
 		Tunnels:  s.tunnels,
 		Version:  s.version,
 	})
-
-	// 节点侧的结果单独成组：它们描述的是另一台机器的状态，
-	// 和控制台自己的检查混在一起会让人以为都在本机
-	type nodeGroup struct {
-		Name   string
-		Online bool
-		At     string
-		Checks []diag.Check
-	}
 
 	var groups []nodeGroup
 
@@ -42,22 +53,33 @@ func (s *Server) diagnosticsPage(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
+			np, npPassed := splitChecks(checks)
+
 			groups = append(groups, nodeGroup{
-				Name: n.Name, Online: n.Online(), At: at, Checks: checks,
+				Name:     n.Name,
+				Online:   n.Online(),
+				At:       at,
+				Checks:   checks,
+				Problems: np,
+				Passed:   npPassed,
 			})
 		}
 	}
 
-	d := s.newPage(w, r, "自检", "diagnostics")
-	d["Report"] = report
-	d["Checks"] = report.Checks
-	d["Summary"] = report.Summary()
-	d["OKCount"] = report.OKCount
-	d["WarnCount"] = report.WarnCount
-	d["FailCount"] = report.FailCount
-	d["NodeGroups"] = groups
+	problems, passed := splitChecks(report.Checks)
 
-	s.render(w, r, http.StatusOK, "diagnostics", d)
+	snap := &diagSnapshot{
+		report:   report,
+		groups:   groups,
+		problems: problems,
+		passed:   passed,
+		at:       time.Now(),
+		elapsed:  time.Since(started).Round(100 * time.Millisecond).String(),
+	}
+
+	s.diagCache = snap
+
+	return snap
 }
 
 // selfCheckConfig 把控制台配置转成自检需要的最小集合。

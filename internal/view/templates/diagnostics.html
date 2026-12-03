@@ -5,41 +5,40 @@
       <h2 class="card-title">部署自检</h2>
       <p class="hint" style="margin:2px 0 0">{{.Summary}}</p>
     </div>
-    <div class="hint" style="font-size:13px;text-align:right">
-      <div>{{.OKCount}} 通过 · {{.WarnCount}} 留意 · {{.FailCount}} 不通</div>
+    <form method="post" action="/diagnostics/run">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button class="btn primary sm" type="submit">重新检查</button>
+    </form>
+  </div>
+
+  <div class="diag-stats">
+    <div class="diag-stat diag-stat-ok">
+      <span class="diag-stat-num">{{.OKCount}}</span>
+      <span class="diag-stat-label">通过</span>
+    </div>
+    <div class="diag-stat diag-stat-warn">
+      <span class="diag-stat-num">{{.WarnCount}}</span>
+      <span class="diag-stat-label">留意</span>
+    </div>
+    <div class="diag-stat diag-stat-fail">
+      <span class="diag-stat-num">{{.FailCount}}</span>
+      <span class="diag-stat-label">不通</span>
     </div>
   </div>
 
-  <p class="hint" style="margin:0">
-    这里检查那些「出问题后很难猜出原因」的地方：存放位置写不进去、端口被占、
-    域名指错了地方、云服务商没放行端口、大陆服务器的 http 被备案拦下。
-    每一条都会告诉你看到了什么、为什么，以及该怎么做。
+  <p class="hint" style="margin:10px 0 0;font-size:12px">
+    检查于 {{.RanAt}}，耗时 {{.Elapsed}}。端口探测和 DNS 查询走真实网络，所以结果不会自动刷新。
   </p>
 </section>
 
-{{if .NodeGroups}}
+{{if .Problems}}
 <section class="card">
-  <h2 class="card-title">节点侧</h2>
-  <p class="hint" style="margin:2px 0 0">
-    这些是节点在自己机器上检查的结果，会定期报给面板。说的是那台机器的状况，不是面板这台。
-  </p>
-</section>
-
-{{range .NodeGroups}}
-<section class="card">
-  <div class="card-head">
-    <div>
-      <h3 class="card-title" style="font-size:15px">{{.Name}}</h3>
-      <p class="hint" style="margin:2px 0 0">
-        {{if .Online}}在线{{else}}离线{{end}}{{if .At}} · 检查于 {{.At}}{{end}}
-      </p>
-    </div>
-  </div>
-  {{range .Checks}}
-  <div class="diag diag-{{.Level}}" style="border-left-width:3px;padding:8px 0 8px 12px;margin:8px 0">
+  <h2 class="card-title" style="font-size:15px">需要处理</h2>
+  {{range .Problems}}
+  <div class="diag diag-{{.Level}}">
     <div class="diag-head">
-      <span class="diag-badge">{{if eq .Level "ok"}}通过{{else if eq .Level "warn"}}留意{{else}}不通{{end}}</span>
-      <strong class="diag-title" style="font-size:14px">{{.Title}}</strong>
+      <span class="diag-badge">{{if eq .Level "warn"}}留意{{else}}不通{{end}}</span>
+      <strong class="diag-title">{{.Title}}</strong>
     </div>
     <p class="diag-detail">{{.Detail}}</p>
     {{if .Cause}}<p class="diag-cause"><strong>原因</strong> {{.Cause}}</p>{{end}}
@@ -53,29 +52,70 @@
   {{end}}
 </section>
 {{end}}
+
+{{if .Passed}}
+<section class="card">
+  <h2 class="card-title" style="font-size:15px">已通过</h2>
+  <div class="diag-passed">
+    {{range .Passed}}
+    <div class="diag-passed-item">
+      <span class="diag-passed-mark">✓</span>
+      <span class="diag-passed-title">{{.Title}}</span>
+      <span class="diag-passed-detail">{{.Detail}}</span>
+    </div>
+    {{end}}
+  </div>
+</section>
 {{end}}
 
-{{range .Checks}}
-<section class="card diag diag-{{.Level}}">
-  <div class="diag-head">
-    <span class="diag-badge">{{if eq .Level "ok"}}通过{{else if eq .Level "warn"}}留意{{else}}不通{{end}}</span>
-    <h3 class="diag-title">{{.Title}}</h3>
+{{if .NodeGroups}}
+<section class="card">
+  <h2 class="card-title" style="font-size:15px">节点侧</h2>
+  <p class="hint" style="margin:2px 0 0">
+    这些是节点在自己机器上检查的结果，会定期上报。描述的是那台机器的状况，不是面板这台。
+  </p>
+</section>
+
+{{range .NodeGroups}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h3 class="card-title" style="font-size:15px">{{.Name}}</h3>
+      <p class="hint" style="margin:2px 0 0">
+        {{if .Online}}在线{{else}}离线{{end}}{{if .At}} · 检查于 {{.At}}{{end}}
+      </p>
+    </div>
   </div>
 
-  <p class="diag-detail">{{.Detail}}</p>
-
-  {{if .Cause}}
-  <p class="diag-cause"><strong>原因</strong> {{.Cause}}</p>
+  {{range .Problems}}
+  <div class="diag diag-{{.Level}}">
+    <div class="diag-head">
+      <span class="diag-badge">{{if eq .Level "warn"}}留意{{else}}不通{{end}}</span>
+      <strong class="diag-title" style="font-size:14px">{{.Title}}</strong>
+    </div>
+    <p class="diag-detail">{{.Detail}}</p>
+    {{if .Cause}}<p class="diag-cause"><strong>原因</strong> {{.Cause}}</p>{{end}}
+    {{if .Fix}}
+    <div class="diag-fix">
+      <strong>怎么办</strong>
+      <ul>{{range .Fix}}<li>{{.}}</li>{{end}}</ul>
+    </div>
+    {{end}}
+  </div>
   {{end}}
 
-  {{if .Fix}}
-  <div class="diag-fix">
-    <strong>怎么办</strong>
-    <ul>
-      {{range .Fix}}<li>{{.}}</li>{{end}}
-    </ul>
+  {{if .Passed}}
+  <div class="diag-passed">
+    {{range .Passed}}
+    <div class="diag-passed-item">
+      <span class="diag-passed-mark">✓</span>
+      <span class="diag-passed-title">{{.Title}}</span>
+      <span class="diag-passed-detail">{{.Detail}}</span>
+    </div>
+    {{end}}
   </div>
   {{end}}
 </section>
+{{end}}
 {{end}}
 {{end}}

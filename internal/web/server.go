@@ -45,6 +45,9 @@ type Server struct {
 	version string
 	// binaries 缓存并分发节点与客户端程序
 	binaries *binaryStore
+	// 自检结果缓存：一次检查要发真实网络请求，不适合每次开页面都跑
+	diagMu    sync.Mutex
+	diagCache *diagSnapshot
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
 	localCA *cert.LocalCA
 	sessions *auth.Manager
@@ -194,6 +197,7 @@ func (s *Server) routes() {
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。
 	s.mux.HandleFunc("GET /dl/{os}/{arch}", s.binaries.Handle)
+	s.mux.HandleFunc("POST /diagnostics/run", s.runDiagnostics)
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
 	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)
 	s.mux.HandleFunc("GET /install-agent.ps1", s.installAgentPS1)
