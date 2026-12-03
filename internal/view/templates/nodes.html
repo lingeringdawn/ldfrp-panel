@@ -8,10 +8,10 @@
   <p class="hint" style="margin:6px 0 0">
     每台节点都要放行三类端口：<strong>客户端连接用的端口</strong>、
     <strong>对外服务的 HTTP / HTTPS 端口</strong>、
-    <strong>给 TCP / UDP 隧道用的端口段</strong>。具体数字看下面每行的「接入 / 入口」两列。
+    <strong>给 TCP / UDP 隧道用的端口段</strong>。具体数字看下面每行「端口」那列：接入端口给客户端连，入口端口给访客访问。
   </p>
   <p class="hint" style="margin:6px 0 0">
-    不确定开没开？去「自检」页，那里的「节点端口可达性」会实际连一次，直接告诉你通不通。
+    不确定开没开？去「自检」页，那里的「节点端口通不通」会实际连一次，直接告诉你通不通。
   </p>
 </section>
 
@@ -20,28 +20,8 @@
     <div>
       <h2 class="card-title">节点</h2>
       <p class="hint" style="margin:2px 0 0">
-        {{if .Nodes}}共 {{.Count}} 个节点{{else}}还没有节点<script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
-{{end}}        · 节点主动连控制台，不需要开放管理端口
+        {{if .Nodes}}共 {{.Count}} 个节点{{else}}还没有节点
+{{end}}        · 节点主动连面板，不需要开放管理端口
       </p>
     </div>
     <button class="btn primary sm" onclick="document.getElementById('add-node').hidden = !document.getElementById('add-node').hidden">
@@ -57,27 +37,6 @@ document.addEventListener('DOMContentLoaded', function () {
     </p>
     <pre class="cmd" data-copy="{{.DeployCommand}}">{{.DeployCommand}}</pre>
   </div>
-  <script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
 {{end}}
   <div id="add-node" hidden>
     <form method="post" action="/nodes/token" class="form">
@@ -94,27 +53,6 @@ document.addEventListener('DOMContentLoaded', function () {
           <select name="arch">
             {{range .ArchOptions}}
             <option value="{{.Value}}">{{.Label}}</option>
-            <script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
 {{end}}          </select>
           <em class="hint">不确定就留「自动检测」，装的时候会自己判断</em>
         </label>
@@ -124,27 +62,6 @@ document.addEventListener('DOMContentLoaded', function () {
             <option value="">默认</option>
             {{range .SourcePresets}}
             <option value="{{.URL}}">{{.Name}}</option>
-            <script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
 {{end}}            <option value="__custom__">自定义地址…</option>
           </select>
         </label>
@@ -157,7 +74,7 @@ document.addEventListener('DOMContentLoaded', function () {
       </label>
 
       <p class="hint" style="margin:0 0 8px">
-        程序由那台机器自己下载，不经过这台控制台，所以两者系统不同也没关系。
+        程序由那台机器自己下载，不经过这台面板，所以两者系统不同也没关系。
       </p>
 
       <button class="btn primary" type="submit">生成部署命令</button>
@@ -171,7 +88,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <table class="table">
       <thead>
         <tr>
-          <th>名称</th><th>地址</th><th>状态</th><th>配置</th><th>隧道</th><th></th>
+          <th>名称</th><th>地址</th><th>状态</th><th>端口</th><th>隧道</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -179,100 +96,20 @@ document.addEventListener('DOMContentLoaded', function () {
         <tr>
           <td>
             {{.Node.Name}}
-            {{if not .Node.Enabled}}<span class="pill off">停用</span><script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
+            {{if not .Node.Enabled}}<span class="pill off">停用</span>
 {{end}}          </td>
           <td class="mono">{{.Address}}</td>
           <td>
             {{if .Online}}<span class="pill ok">在线</span>
-            {{else}}<span class="pill off">离线</span><script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
+            {{else}}<span class="pill off">离线</span>
 {{end}}            <span class="hint" style="font-size:11.5px">{{.Heartbeat}}</span>
           </td>
           <td>
             {{if .Synced}}<span class="pill ok">已同步</span>
-            {{else}}<span class="pill warn">待应用</span><script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
+            {{else}}<span class="pill warn">待应用</span>
 {{end}}            <span class="hint" style="font-size:11.5px">
-              {{.Node.BindPort}}{{if .Node.VhostHTTPPort}} / {{.Node.VhostHTTPPort}}<script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
-{{end}}            </span>
+              接入 {{.Node.BindPort}}<br>入口 {{if gt .Node.EntryHTTPPort 0}}{{.Node.EntryHTTPPort}}{{else}}—{{end}} / {{if gt .Node.EntryHTTPSPort 0}}{{.Node.EntryHTTPSPort}}{{else}}—{{end}}
+            </span>
           </td>
           <td>{{.Tunnels}}</td>
           <td class="right">
@@ -324,56 +161,14 @@ document.addEventListener('DOMContentLoaded', function () {
             </form>
           </td>
         </tr>
-      <script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
 {{end}}      </tbody>
     </table>
   </div>
   {{else}}
   <p class="empty">
     点击「添加节点」生成部署命令，然后在目标机器上执行。
-    节点会主动连回本控制台，不需要开放任何管理端口。
+    节点会主动连回面板，不需要开放任何管理端口。
   </p>
-  <script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
 {{end}}</section>
 <script>
 function ldSourceChange() {

@@ -30,9 +30,23 @@ func (s *Server) adminUsersPage(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("读取用户组失败", "err", err)
 	}
 
-	groupNames := make([]string, 0, len(groups))
+	// 下拉框显示中文组名，提交时用内部标识
+	type groupOption struct {
+		Name        string
+		DisplayName string
+	}
+
+	groupOpts := make([]groupOption, 0, len(groups))
+	labels := make(map[string]string, len(groups))
+
 	for _, g := range groups {
-		groupNames = append(groupNames, g.Name)
+		label := g.DisplayName
+		if label == "" {
+			label = g.Name
+		}
+
+		labels[g.Name] = label
+		groupOpts = append(groupOpts, groupOption{Name: g.Name, DisplayName: label})
 	}
 
 	rows := make([]map[string]any, 0, len(list))
@@ -45,13 +59,14 @@ func (s *Server) adminUsersPage(w http.ResponseWriter, r *http.Request) {
 			"Tunnels": count,
 			"Over":    u.OverTraffic(),
 			"Remain":  u.RemainingMB(),
-			"Limit":   u.TunnelLimit,
+			"Limit":      u.TunnelLimit,
+			"GroupLabel": labels[u.GroupName],
 		})
 	}
 
 	d := s.newPage(w, r, "用户", "admin-users")
 	d["Users"] = rows
-	d["Groups"] = groupNames
+	d["GroupOptions"] = groupOpts
 	d["Count"] = len(list)
 
 	s.render(w, r, http.StatusOK, "admin_users", d)

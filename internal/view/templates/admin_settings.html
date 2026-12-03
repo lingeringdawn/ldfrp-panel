@@ -15,7 +15,7 @@
       <label class="field">
         <span>隧道域名后缀</span>
         <input name="tunnel.domain_suffix" value="{{index .Settings "tunnel.domain_suffix"}}" maxlength="191" placeholder="frp.example.com">
-        <em class="hint">HTTP/HTTPS 隧道按它分配子域名，控制台也按它签发证书</em>
+        <em class="hint">HTTP/HTTPS 隧道按它分配子域名，面板也按它签发证书</em>
       </label>
     </div>
 
@@ -61,7 +61,7 @@
 <section class="card">
   <h2 class="card-title">证书</h2>
   <p class="hint">
-    控制台会用本地 CA 给隧道域名签泛域名证书，下发给各个节点。
+    面板会用本地 CA 给隧道域名签泛域名证书，下发给各个节点。
     用户访问隧道时只需要导入一次根证书，所有节点都会是绿锁。
   </p>
   <p class="hint">

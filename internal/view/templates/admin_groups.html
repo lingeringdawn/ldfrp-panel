@@ -54,7 +54,8 @@
       {{range .Groups}}
         <tr>
           <td>
-            {{.Group.Name}}
+            {{if .Group.DisplayName}}{{.Group.DisplayName}}{{else}}{{.Group.Name}}{{end}}
+            {{if and .Group.DisplayName (ne .Group.DisplayName .Group.Name)}}<span class="hint" style="font-size:11px">{{.Group.Name}}</span>{{end}}
             {{if .Admin}}<span class="pill">管理员</span>{{end}}
           </td>
           <td>{{.Users}}</td>

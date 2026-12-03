@@ -20,6 +20,30 @@ var (
 )
 
 // tunnelsPage 展示当前用户的隧道与创建表单。
+// typeLabels 把隧道类型枚举转成界面上显示的写法。
+//
+// 直接拼 "tcp,udp,http" 是给机器看的，摆在下拉框旁边
+// 只会让人猜这是不是某种要填的配置值。
+func typeLabels(types []string) string {
+	names := make([]string, 0, len(types))
+
+	for _, t := range types {
+		switch t {
+		case "tcp":
+			names = append(names, "TCP")
+		case "udp":
+			names = append(names, "UDP")
+		case "http":
+			names = append(names, "HTTP")
+		case "https":
+			names = append(names, "HTTPS")
+		default:
+			names = append(names, strings.ToUpper(t))
+		}
+	}
+
+	return "支持 " + strings.Join(names, " / ")
+}
 func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := userFrom(r)
@@ -45,7 +69,7 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 		nodeRows = append(nodeRows, map[string]any{
 			"ID":     n.ID,
 			"Name":   n.Name,
-			"Types":  strings.Join(n.Types(), ","),
+			"Types":  typeLabels(n.Types()),
 			"HTTP":   n.VhostHTTPPort > 0,
 			"HTTPS":  n.VhostHTTPSPort > 0,
 		})

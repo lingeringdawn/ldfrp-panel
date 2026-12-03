@@ -21,7 +21,7 @@
 
 <section class="card">
   <h2 class="card-title">修改密码</h2>
-  <p class="hint">修改后所有设备需要重新登录。</p>
+  <p class="hint">修改后，其他浏览器上登录的会话会失效，需要重新登录。设备不受影响，它们用的是各自的凭证。</p>
 
   <form method="post" action="/profile/password" class="form">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">

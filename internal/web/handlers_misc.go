@@ -297,6 +297,19 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "home", d)
 }
 
+// groupDisplayName 把组的内部标识换成显示名。
+//
+// 组表里同时存 name（admin）和 display_name（管理员），
+// 界面上一律用后者。查不到就退回原值，不至于显示空白。
+func (s *Server) groupDisplayName(r *http.Request, name string) string {
+	g, err := s.groups.Find(r.Context(), name)
+	if err != nil || g == nil || g.DisplayName == "" {
+		return name
+	}
+
+	return g.DisplayName
+}
+
 // ---- 个人资料 ----
 
 func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
@@ -304,7 +317,8 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 
 	d := s.newPage(w, r, "账号", "profile")
 	d["Profile"] = user
-	d["Group"] = user.GroupName
+	// 显示中文组名，别把内部标识 admin 直接摆给用户
+	d["Group"] = s.groupDisplayName(r, user.GroupName)
 
 	s.render(w, r, http.StatusOK, "profile", d)
 }
