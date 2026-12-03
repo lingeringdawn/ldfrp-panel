@@ -121,7 +121,7 @@ func (s *Server) csrfToken(w http.ResponseWriter, r *http.Request) string {
 		Path:     "/",
 		MaxAge:   24 * 3600,
 		HttpOnly: true,
-		Secure:   !s.cfg.Insecure,
+		Secure:   s.TLSEnabled(),
 		SameSite: http.SameSiteLaxMode,
 	})
 

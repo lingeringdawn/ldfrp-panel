@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"net/http/httputil"
 	"net/url"
 	"strings"
@@ -135,9 +136,20 @@ func (g *Gateway) Start(ctx context.Context) error {
 		ln, err := net.Listen("tcp", e.addr)
 
 		if err != nil {
-			// 端口被占不是致命问题：部署环境千差万别，
-			// 80 被别的服务占着是常事，跳过继续起下一个
-			g.log.Warn("端口监听失败，跳过该入口", "entry", e.name, "addr", e.addr, "err", err)
+			// 单个入口起不来不算致命：80 被别的服务占着是常事，
+			// 跳过它继续起下一个。
+			attrs := []any{"entry", e.name, "addr", e.addr, "err", err}
+
+			// 1024 以下的端口要特权，普通用户绑定会 permission denied。
+			// 这个报错本身看不出该怎么解决，所以直接给出两条路。
+			if isPermissionDenied(err) {
+				attrs = append(attrs,
+					"原因", "1024 以下的端口需要特权",
+					"办法一", "给服务加 AmbientCapabilities=CAP_NET_BIND_SERVICE",
+					"办法二", "在本机节点里把入口端口改成 1024 以上")
+			}
+
+			g.log.Warn("端口监听失败，跳过该入口", attrs...)
 
 			continue
 		}
@@ -171,7 +183,7 @@ func (g *Gateway) Start(ctx context.Context) error {
 	}
 
 	if started == 0 {
-		return errors.New("没有任何入口启动成功：检查端口占用，或用 --http / --https 换端口")
+		return errors.New("没有任何入口启动成功：检查端口是否被占用、是否低于 1024 而无绑定权限，或换一个端口")
 	}
 
 	<-ctx.Done()
@@ -276,4 +288,17 @@ func normalizeHost(host string) string {
 	}
 
 	return strings.TrimSuffix(host, ".")
+}
+
+// isPermissionDenied 判断监听失败是不是缺权限。
+func isPermissionDenied(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	if errors.Is(err, os.ErrPermission) {
+		return true
+	}
+
+	return strings.Contains(err.Error(), "permission denied")
 }

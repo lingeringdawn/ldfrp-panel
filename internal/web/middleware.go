@@ -220,7 +220,7 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, id string, maxAge int) 
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   !s.cfg.Insecure,
+		Secure:   s.TLSEnabled(),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -232,7 +232,7 @@ func (s *Server) clearSessionCookie(w http.ResponseWriter) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   !s.cfg.Insecure,
+		Secure:   s.TLSEnabled(),
 		SameSite: http.SameSiteLaxMode,
 	})
 }

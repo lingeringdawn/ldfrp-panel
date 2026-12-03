@@ -123,16 +123,16 @@ func Build(node *store.Node, dashPort int, dashPass string) (*v1.ServerConfig, e
 		return nil, err
 	}
 
-	// vhost 的监听地址：
-	//   本机节点 → 只监听 127.0.0.1，由面板的 80/443 反代过来，
-	//              端口不暴露在公网，也就不会和面板抢 80
-	//   远程节点 → 跟 bind 走，用户直接访问节点 IP
-	// vhost 的监听地址由调用方决定：
-	// 节点有自己的入口时只监听 127.0.0.1，由入口反代过来
-	proxyAddr := node.VhostBindAddr
-	if proxyAddr == "" {
-		proxyAddr = node.IP
-	}
+	// ProxyBindAddr 同时决定 TCP/UDP 隧道端口和 vhost 的监听地址，
+	// frps 没有把它们分开的选项。
+	//
+	// TCP/UDP 端口必须对外：用户直接连 节点IP:端口，没有反向代理能
+	// 覆盖任意端口。所以只能绑 0.0.0.0，vhost 端口跟着一起对外。
+	//
+	// vhost 对外暴露没有实际风险：它按 Host 分流，匹配不到的返回 404，
+	// 而且真正对外的入口是 entry 的 80/443。防火墙只放行 80/443、
+	// 客户端接入端口和隧道端口段即可，vhost 端口不用放行。
+	proxyAddr := "0.0.0.0"
 
 	cfg := &v1.ServerConfig{
 		BindAddr:       node.IP,

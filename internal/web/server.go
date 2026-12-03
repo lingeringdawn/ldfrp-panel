@@ -240,6 +240,14 @@ func (s *Server) routes() {
 }
 
 
+// TLSEnabled 表示控制台是否真的在提供 HTTPS。
+//
+// cookie 的 Secure 标记要看它：面板跑 HTTP 时如果给 cookie 加 Secure，
+// 浏览器不会回传，登录和表单校验都会失败。
+func (s *Server) TLSEnabled() bool {
+	return s.tlsCfg != nil
+}
+
 // SetTLSConfig 注入证书配置。非空时 HTTPS 入口才会启用。
 func (s *Server) SetTLSConfig(cfg *tls.Config) {
 	s.tlsCfg = cfg

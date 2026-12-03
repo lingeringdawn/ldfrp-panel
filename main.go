@@ -176,10 +176,15 @@ func run() error {
 		return err
 	}
 
-	if !cfg.Insecure && certCfg != nil {
-		srv.SetTLSConfig(certCfg)
-	} else {
+	switch {
+	case cfg.Insecure:
 		logger.Warn("面板已禁用 TLS（-insecure），仅建议本地调试")
+
+	case certCfg == nil:
+		// setupCert 已经说明了原因，这里不重复
+
+	default:
+		srv.SetTLSConfig(certCfg)
 	}
 
 	// ---- 后台维护 ----
