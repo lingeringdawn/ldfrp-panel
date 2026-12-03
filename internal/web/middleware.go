@@ -305,22 +305,3 @@ func queryNext(target string) string {
 
 	return "?next=" + url.QueryEscape(target)
 }
-
-// requireEndUser 只放行普通用户。
-//
-// 管理员的职责是管理：节点、用户、配额、自检。
-// 它不使用隧道功能，所以 /tunnels 和 /devices 对它没有意义——
-// 让管理员进去只会看到一个空列表和一堆与自己无关的引导。
-func (s *Server) requireEndUser(h http.HandlerFunc) http.HandlerFunc {
-	return s.requireUser(func(w http.ResponseWriter, r *http.Request) {
-		user := userFrom(r)
-
-		if user != nil && s.groups.IsAdmin(r.Context(), user.GroupName) {
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-
-			return
-		}
-
-		h(w, r)
-	})
-}

@@ -157,18 +157,18 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
 
 	// 设备
-	s.mux.HandleFunc("GET /devices", s.requireEndUser(s.devicesPage))
-	s.mux.HandleFunc("POST /devices/pair", s.requireEndUser(s.devicePairCreate))
-	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireEndUser(s.deviceDelete))
-	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireEndUser(s.deviceUpgrade))
-	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireEndUser(s.deviceRebind))
-	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireEndUser(s.deviceRevoke))
+	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
+	s.mux.HandleFunc("POST /devices/pair", s.requireUser(s.devicePairCreate))
+	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireUser(s.deviceDelete))
+	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireUser(s.deviceUpgrade))
+	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireUser(s.deviceRebind))
+	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireUser(s.deviceRevoke))
 
 	// 隧道
-	s.mux.HandleFunc("GET /tunnels", s.requireEndUser(s.tunnelsPage))
-	s.mux.HandleFunc("POST /tunnels", s.requireEndUser(s.tunnelCreate))
-	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireEndUser(s.tunnelDelete))
-	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireEndUser(s.tunnelBind))
+	s.mux.HandleFunc("GET /tunnels", s.requireUser(s.tunnelsPage))
+	s.mux.HandleFunc("POST /tunnels", s.requireUser(s.tunnelCreate))
+	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireUser(s.tunnelDelete))
+	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireUser(s.tunnelBind))
 
 	// 管理员
 	s.mux.HandleFunc("GET /nodes", s.requireAdmin(s.nodesPage))
