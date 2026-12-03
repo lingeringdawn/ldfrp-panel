@@ -69,8 +69,8 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 
 // checkDataDir 检查数据目录。
 //
-// 这条来自真实事故：systemd 系统服务没有 $HOME，程序推默认目录失败，
-// 报「无法确定用户主目录」，而这个说法和数据目录的关系并不直观。
+// systemd 服务没有 $HOME，程序无法推出默认目录，只会报「无法确定用户主目录」，
+// 这个说法与数据目录的关系并不直观。
 func checkDataDir(r *diag.Report, cfg PanelConfig) {
 	if cfg.DataDir == "" {
 		r.Fail("data-dir", "面板的存放位置",

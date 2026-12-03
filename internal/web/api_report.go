@@ -84,9 +84,8 @@ type deviceStatusItem struct {
 
 // devicesCommandStatus 给页面轮询用。
 //
-// 返回全部设备而不只是有指令的那些：页面要一起刷新「在线」那一格。
-// 只返回有指令的设备，用户就会看到「状态说不在线、列表说在线」——
-// 这正是原来那个矛盾的来源。
+// 返回全部设备而不只是有指令的那些：页面要一并刷新「在线」那一格。
+// 只返回有指令的设备，会出现「状态说不在线、列表说在线」的不一致。
 func (s *Server) devicesCommandStatus(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
 

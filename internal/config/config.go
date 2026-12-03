@@ -72,9 +72,7 @@ type Config struct {
 
 	// AdminUser / AdminPassword 是初始管理员账号。
 	//
-	// 管理员不再通过注册产生：面板有管理侧和用户侧两个入口，
-	// 管理侧只认部署时提供的这个账号，谁先注册谁是管理员的做法
-	// 在公网暴露的面板上等于把后台送人。
+	// 管理员不通过注册产生：管理侧只认部署时提供的这个账号。
 	AdminUser     string
 	AdminPassword string
 
@@ -141,9 +139,8 @@ func visitedFlags(fs *flag.FlagSet) map[string]bool {
 
 // 两种运行角色。
 //
-// 面板永远不带 frps：节点是独立进程，由面板通过管理接口远程控制。
-// 这样「节点在哪台机器上」不再影响任何行为，代码里也就没有
-// 本机节点 / 远程节点这种分叉。
+// 面板不带 frps：节点是独立进程，由面板通过管理接口控制。
+// 本机节点与远程节点走同一条路径，代码里没有分支。
 const (
 	ModePanel = "panel"
 	ModeNode  = "node"
@@ -213,9 +210,8 @@ func Load(args []string) (*Config, error) {
 		httpAddr  = fs.String("http", envOr("LDFRP_HTTP_ADDR", ":80"), "统一 HTTP 入口（空表示不监听）")
 		httpsAddr = fs.String("https", envOr("LDFRP_HTTPS_ADDR", ":443"), "统一 HTTPS 入口（空表示不监听）")
 		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
-		// 域名、ACME 邮箱、隧道后缀、下载源都不再是启动参数：
-		// 它们属于「这套部署的具体情况」，写在配置文件里，由首次启动的
-		// 交互引导问一遍。命令行只留「没有它就跑不起来」的那几个。
+		// 域名、ACME 邮箱、隧道后缀、下载源写在配置文件里，由首次启动的
+		// 交互引导填写。命令行只保留启动必需的参数。
 		confPath = fs.String("config", envOr("LDFRP_CONFIG", ""), "配置文件路径")
 		insecure  = fs.Bool("insecure", envBool("LDFRP_INSECURE"), "使用明文 HTTP（仅调试）")
 		demo      = fs.Bool("demo", envBool("LDFRP_DEMO"), "只启动界面，不加载 frps")

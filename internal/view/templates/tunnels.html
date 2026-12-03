@@ -208,10 +208,9 @@ function ldTypeChange() {
     hint.hidden = !isDomain;
 
     if (type === 'http') {
-        hint.textContent = '你机器上的服务跑普通 http 就行，访问者那边的 https 由节点处理。';
+        hint.textContent = '本地服务用 http 即可，访问者的 https 由节点处理。';
     } else if (type === 'https') {
-        hint.textContent = '这条隧道只做转发，不解密：本地服务需要自行提供 https，'
-            + '且证书需与访问域名匹配，否则浏览器会提示证书错误。';
+        hint.textContent = '本地服务需自行提供 https，证书需与访问域名匹配。';
     }
 }
 if (document.getElementById('type')) { ldTypeChange(); }

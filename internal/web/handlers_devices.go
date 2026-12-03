@@ -164,11 +164,10 @@ func (s *Server) deviceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 设备上还挂着隧道时，把隧道解绑而不是拦着不让删。
+	// 设备上还挂着隧道时先解绑再删除。
 	//
-	// 原来这里直接拒绝，理由是不想留下「隧道指向一台不存在的机器」。
-	// 可数据库里 device_id 本来就是 ON DELETE SET NULL，删设备时它会
-	// 自动变 NULL——拦一道反而让人删不掉一台确定不要的机器。
+	// device_id 是 ON DELETE SET NULL，删设备时隧道会变成无主状态；
+	// 显式解绑让归属关系明确，也避免链路指向一台已删除的机器。
 	if ts, err := s.tunnels.ListByDevice(ctx, user.ID, id); err == nil && len(ts) > 0 {
 		if err := s.tunnels.ReleaseDevice(ctx, id); err != nil {
 			s.log.Warn("解绑设备上的隧道失败", "err", err)
@@ -236,9 +235,7 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 	// 在线设备直接下发指令：它的程序就在那儿，没理由让用户复制命令。
 	dev, _ := s.devices.Find(r.Context(), id)
 
-	// 先记成「已下发」，设备回报后再改。
-	// 状态直接显示在设备行里，不再用顶部通知——
-	// 那种提示几秒就没了，而这件要等的事可能要几十秒。
+	// 先记为「已下发」，设备回报后再更新。状态显示在设备行里。
 	s.commands.set(id, "update", cmdPending, "", s.version)
 
 	if s.publishCommand(id, "update", map[string]any{

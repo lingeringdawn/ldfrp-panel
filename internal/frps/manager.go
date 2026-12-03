@@ -141,7 +141,7 @@ func Build(node *store.Node, dashPort int, dashPass string) (*v1.ServerConfig, e
 		VhostHTTPPort:  node.VhostHTTPPort,
 		VhostHTTPSPort: node.VhostHTTPSPort,
 		AllowPorts:     allowPorts,
-		// 面板自己管鉴权，这里不再对 dashboard 暴露
+		// 鉴权由面板负责，dashboard 不对外暴露
 		// 内置 dashboard：只监听本机，供流量采集使用。
 		// 端口固定 0 的话 frps 会随机分配，外部拿不到，
 		// 所以启动前先探一个空闲端口。

@@ -41,9 +41,7 @@ func (s *Server) nodeCertificate(ctx context.Context, n *store.Node) (*node.Cert
 		return nil, errText("节点「" + n.Name + "」的域名后缀格式不正确：" + suffix)
 	}
 
-	// 证书来源是部署者提供的：要么面板引导他走 DNS-01 签的，
-	// 要么他自己申请好放进来。两种都不再由面板自签——
-	// 自签证书不被浏览器信任，访问者需要逐台安装根证书。
+	// 证书由部署者提供：面板通过 DNS-01 签发，或者由部署者自行上传。
 	cert := s.tunnelCerts.Cert(suffix)
 	if cert == nil {
 		return nil, nil
