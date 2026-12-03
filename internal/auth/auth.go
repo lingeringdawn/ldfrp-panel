@@ -108,7 +108,7 @@ func (m *Manager) Lookup(ctx context.Context, id string) (*Session, error) {
 		SELECT s.id, s.user_id, s.csrf_token, s.expires_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		WHERE s.id = ? AND u.status = 'active'
+		WHERE s.id = ? AND u.status <> 'disabled'
 	`, id).Scan(&s.ID, &s.UserID, &s.CSRFToken, &expiresAt)
 
 	if err != nil {

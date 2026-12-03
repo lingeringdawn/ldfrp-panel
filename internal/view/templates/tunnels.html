@@ -161,11 +161,7 @@
   <div class="empty">
     <p>还没有隧道。</p>
     {{if not .HasDevice}}
-    <p style="margin:8px 0 0">隧道需要一个跑在你机器上的设备。
-      <a href="/devices">先去添加设备</a>
-    </p>
-    {{else if not .HasNodes}}
-    <p style="margin:8px 0 0">目前没有在线节点。隧道可以创建，但要有节点才会通。</p>
+    <p style="margin:8px 0 0">隧道需要一个跑在你机器上的设备。<a href="/devices">先去添加设备</a></p>
     {{end}}
   </div>
   {{end}}

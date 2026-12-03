@@ -43,52 +43,22 @@ func (s *Server) pendingSteps(ctx context.Context, user *store.User) []nextStep 
 		return nil
 	}
 
-	if s.groups.IsAdmin(ctx, user.GroupName) {
-		// 管理员：至少要有一个在线节点，否则隧道建了也通不了
-		nodes, err := s.nodes.List(ctx)
-		if err != nil {
-			return nil
-		}
+	// 这里只算用户侧的待办：设备、隧道。
+	//
+	// 节点属于管理侧，只出现在 /admin 的「待处理」里。
+	// 普通用户看不到节点入口，在用户面板给他列一条节点待办
+	// 等于让他去做一件他没有权限、也不该操心的事。
 
-		ready := false
-
-		for _, n := range nodes {
-			if n.Enabled && n.Online() {
-				ready = true
-
-				break
-			}
-		}
-
-		if !ready {
-			step := nextStep{
-				Title:  "添加一台节点",
-				Why:    "节点负责把访问请求转给隧道。没有它，面板能用但隧道连不通。",
-				Href:   "/nodes#add-node",
-				Action: "去节点页",
-			}
-
-			if len(nodes) > 0 {
-				step.Title = "节点还没连上"
-				step.Why = "已经有节点记录，但它现在不在线。检查那台机器上的服务是否在运行。"
-			}
-
-			steps = append(steps, step)
-		}
-
-		return steps
-	}
-
-	// 普通用户：设备是隧道的前提
+	// 设备与隧道：不分角色
 	devices, err := s.devices.ListByUser(ctx, user.ID)
 	if err != nil {
-		return nil
+		return steps
 	}
 
 	if len(devices) == 0 {
 		steps = append(steps, nextStep{
 			Title:  "添加一台设备",
-			Why:    "隧道跑在你自己的机器上，先把它登记进来。",
+			Why:    "隧道跑在你自己那台机器上，先把它登记进来。",
 			Href:   "/devices#add-device",
 			Action: "去设备页",
 		})

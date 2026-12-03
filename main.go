@@ -139,6 +139,15 @@ func run() error {
 
 	srv := web.New(cfg, db, settings, sessions, renderer, events, version, logger)
 
+	// 初始管理员：管理侧只认这个账号，不靠注册产生
+	if created, pass, err := srv.EnsureAdmin(ctx, logger); err != nil {
+		return fmt.Errorf("初始化管理员失败：%w", err)
+	} else if created {
+		fmt.Fprintf(os.Stderr, "\n  管理员账号已创建\n    账号：%s\n    密码：%s\n  请登录后立即修改密码。\n\n",
+			orNone(cfg.AdminUser), pass)
+		logger.Info("已创建初始管理员", "user", orNone(cfg.AdminUser))
+	}
+
 	// 设置里启用了本机节点就激活面板自己的节点功能。
 	// 这里失败不阻断面板启动：面板本身还能用，只是这台机器不对外服务。
 	if err := srv.StartLocal(logger); err != nil {

@@ -72,8 +72,6 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	d["Limit"] = limit
 	d["CanAdd"] = limit < 0 || len(list) < limit
 
-	d["HasNodes"] = s.anyNodeOnline(r)
-	d["IsAdmin"] = s.groups.IsAdmin(r.Context(), userFrom(r).GroupName)
 
 	s.render(w, r, http.StatusOK, "devices", d)
 }

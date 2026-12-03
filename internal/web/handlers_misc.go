@@ -124,25 +124,14 @@ func (s *Server) registerSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 首个用户通常是自建面板的主人：直接给管理员组并放行，
-	// 否则会出现「装好之后没人能批准」的死锁。
-	total, err := s.users.Count(ctx)
-	if err != nil {
-		s.log.Error("统计用户数失败", "err", err)
-		fail("服务器内部错误")
-
-		return
-	}
-
-	firstUser := total == 0 && s.settings.Bool("registration.first_is_admin", true)
-
+	// 注册通道只产生普通用户。
+	//
+	// 管理员是部署时用 --admin-password 提供的，不是注册出来的：
+	// 面板从装好到第一次被人打开之间的空窗期，公网上任何扫到的人
+	// 都能注册成管理员——那个「首个用户是主人」的便利设计只在
+	// 本机试用时成立。
 	groupName := s.settings.GetDefault("registration.default_group", "default")
 	status := s.settings.GetDefault("registration.default_status", "pending")
-
-	if firstUser {
-		groupName = "admin"
-		status = "active"
-	}
 
 	quota, err := s.groups.Quota(ctx, groupName)
 	if err != nil {

@@ -192,3 +192,16 @@ func (r *Traffic) TopUsers(ctx context.Context, days, limit int) ([]struct {
 
 	return out, rows.Err()
 }
+
+// SiteToday 汇总今天所有用户的流量。
+//
+// 管理侧概览用：管理员关心的是整站跑了多少，不是某个账号的用量。
+func (r *Traffic) SiteToday(ctx context.Context) (TrafficPoint, error) {
+	var p TrafficPoint
+
+	err := r.db.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(bytes_in), 0), COALESCE(SUM(bytes_out), 0)
+		FROM traffic_daily WHERE day = ?`, Today()).Scan(&p.BytesIn, &p.BytesOut)
+
+	return p, err
+}

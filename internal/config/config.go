@@ -70,6 +70,14 @@ type Config struct {
 	// PanelURL 是控制台地址，节点所有通信都主动发往这里。
 	PanelURL string
 
+	// AdminUser / AdminPassword 是初始管理员账号。
+	//
+	// 管理员不再通过注册产生：面板有管理侧和用户侧两个入口，
+	// 管理侧只认部署时提供的这个账号，谁先注册谁是管理员的做法
+	// 在公网暴露的面板上等于把后台送人。
+	AdminUser     string
+	AdminPassword string
+
 	// NodeToken 是控制台生成的部署令牌，仅在首次注册时使用。
 	NodeToken string
 
@@ -226,6 +234,8 @@ func Load(args []string) (*Config, error) {
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
 	allowPorts = fs.String("allow-ports", envOr("LDFRP_ALLOW_PORTS", ""), "给 TCP/UDP 隧道用的端口段，例如 30000-39999")
+	adminUser  = fs.String("admin-user", envOr("LDFRP_ADMIN_USER", "admin"), "管理员账号名")
+	adminPass  = fs.String("admin-password", envOr("LDFRP_ADMIN_PASSWORD", ""), "管理员初始密码；不填则首次启动时随机生成并打印")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
 		vhostHTTPS = fs.Int("vhost-https-port", envInt("LDFRP_VHOST_HTTPS_PORT", -1), "frps HTTPS vhost 端口")
 		entryHTTP  = fs.Int("entry-http-port", envInt("LDFRP_ENTRY_HTTP_PORT", -1), "节点 HTTP 入口端口")
@@ -275,6 +285,8 @@ func Load(args []string) (*Config, error) {
 
 		BindPort:       *bindPort,
 		AllowPorts:     strings.TrimSpace(*allowPorts),
+		AdminUser:      strings.TrimSpace(*adminUser),
+		AdminPassword:  *adminPass,
 		VhostHTTPPort:  *vhostHTTP,
 		VhostHTTPSPort: *vhostHTTPS,
 		EntryHTTPPort:  *entryHTTP,

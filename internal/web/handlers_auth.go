@@ -32,6 +32,15 @@ func (s *Server) newPage(w http.ResponseWriter, r *http.Request, title, active s
 		"FlashOK":   "",
 		"FlashErr":  "",
 		"Year":      time.Now().Year(),
+		// 管理侧还是用户侧，导航按它切换
+		"AdminView": "0",
+	}
+
+	// /admin 开头的都是管理侧；节点页和自检虽然不在 /admin 下，
+	// 但只对管理员开放，也归管理侧
+	if strings.HasPrefix(r.URL.Path, "/admin") || r.URL.Path == "/nodes" ||
+		strings.HasPrefix(r.URL.Path, "/nodes/") || r.URL.Path == "/diagnostics" {
+		d["AdminView"] = "1"
 	}
 
 	if u := userFrom(r); u != nil {
@@ -223,7 +232,12 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !user.Active() {
+	// 待审核的账号允许登录，只是进去之后什么都做不了。
+	//
+	// 挡在登录之外的话，用户不知道该找谁、也不会一直重试——
+	// 让他进来看到「账号待管理员放行」比只给一句「账号不可用」清楚。
+	// 只有被明确禁用的才拒绝。
+	if user.Status == store.StatusDisabled {
 		setFlash(w, flashErr, auth.ErrAccountInactive.Error())
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 
@@ -248,7 +262,13 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 
 	target := safeNext(r.URL.Query().Get("next"))
 	if target == "" {
+		// 管理员直接进管理侧：登录后该看到节点和账号，
+		// 而不是自己那条空着的隧道列表
 		target = "/"
+
+		if s.groups.IsAdmin(r.Context(), user.GroupName) {
+			target = "/admin"
+		}
 	}
 
 	http.Redirect(w, r, target, http.StatusSeeOther)

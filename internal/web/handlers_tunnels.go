@@ -129,7 +129,6 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 	d["Approved"] = user.Active()
 
 	d["HasDevice"] = len(devices) > 0
-	d["HasNodes"] = s.anyNodeOnline(r)
 
 	s.render(w, r, http.StatusOK, "tunnels", d)
 }

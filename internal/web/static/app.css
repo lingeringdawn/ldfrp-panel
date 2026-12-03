@@ -563,3 +563,25 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
     align-items: stretch;
   }
 }
+/* ---- 管理侧概览 ---- */
+
+.quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.quick-links .btn {
+  text-decoration: none;
+}
+
+/* 导航里切换面板的入口，和普通菜单拉开距离 */
+.nav .switch {
+  margin-left: auto;
+  opacity: .75;
+}
+
+.nav .switch:hover {
+  opacity: 1;
+}

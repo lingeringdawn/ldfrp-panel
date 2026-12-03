@@ -1,0 +1,81 @@
+{{define "content"}}
+{{if .HasNextSteps}}
+<section class="card" style="border-left:3px solid var(--accent, #2563eb)">
+  <h2 class="card-title" style="font-size:15px">待处理</h2>
+  <div class="next-steps">
+    {{range .NextSteps}}
+    <div class="next-step">
+      <div class="next-step-body">
+        <div class="next-step-title">{{.Title}}</div>
+        <div class="next-step-why">{{.Why}}</div>
+      </div>
+      <a class="btn sm" href="{{.Href}}">{{.Action}}</a>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<section class="grid stats">
+  <div class="card stat">
+    <span class="stat-label">节点</span>
+    <strong class="stat-value">{{.NodeOnline}}</strong>
+    <span class="stat-sub">共 {{.NodeTotal}} 台 · 离线 {{.NodeOffline}}</span>
+  </div>
+
+  <div class="card stat">
+    <span class="stat-label">账号</span>
+    <strong class="stat-value">{{.UserTotal}}</strong>
+    <span class="stat-sub">{{if .UserPending}}待审核 {{.UserPending}} 个{{else}}无待审核{{end}}</span>
+  </div>
+
+  <div class="card stat">
+    <span class="stat-label">今日流量</span>
+    <strong class="stat-value">{{humanBytes .TrafficIn}}</strong>
+    <span class="stat-sub">上行 · 下行 {{humanBytes .TrafficOut}}</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title" style="font-size:15px">节点状态</h2>
+      <p class="hint" style="margin:2px 0 0">节点是真正对外服务的那台机器。</p>
+    </div>
+    <a class="btn sm" href="/nodes">管理节点</a>
+  </div>
+
+  {{if .Nodes}}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>名称</th><th>地址</th><th>状态</th><th>端口</th><th>隧道</th></tr></thead>
+      <tbody>
+        {{range .Nodes}}
+        <tr>
+          <td>{{.Node.Name}}{{if .Node.IsLocal}}<span class="pill">本机</span>{{end}}</td>
+          <td class="mono">{{.Address}}</td>
+          <td>{{if .Online}}<span class="pill ok">在线</span>{{else}}<span class="pill off">离线</span>{{end}}</td>
+          <td class="hint">接入 {{.Node.BindPort}}<br>入口 {{if gt .Node.EntryHTTPPort 0}}{{.Node.EntryHTTPPort}}{{else}}—{{end}} / {{if gt .Node.EntryHTTPSPort 0}}{{.Node.EntryHTTPSPort}}{{else}}—{{end}}</td>
+          <td>{{.Tunnels}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">还没有节点。点「管理节点」生成部署命令，或者启用本机节点。</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2 class="card-title" style="font-size:15px">快捷入口</h2>
+  <div class="quick-links">
+    <a class="btn ghost" href="/admin/users">账号管理</a>
+    <a class="btn ghost" href="/admin/groups">用户组与配额</a>
+    <a class="btn ghost" href="/admin/traffic">流量统计</a>
+    <a class="btn ghost" href="/diagnostics">部署自检</a>
+    <a class="btn ghost" href="/admin/settings">站点设置</a>
+    <a class="btn ghost" href="/">切到用户面板</a>
+  </div>
+</section>
+{{end}}
