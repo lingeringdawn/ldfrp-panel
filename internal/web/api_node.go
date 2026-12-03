@@ -132,6 +132,10 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 		if req.Ports.EntryHTTPSPort > 0 {
 			n.EntryHTTPSPort = req.Ports.EntryHTTPSPort
 		}
+
+		if v := strings.TrimSpace(req.Ports.AllowPorts); v != "" {
+			n.AllowPorts = v
+		}
 	}
 
 	id, err := s.nodes.Create(ctx, n)

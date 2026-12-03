@@ -37,6 +37,13 @@ var archOptions = []struct {
 type nodeDeployForm struct {
 	Name string
 	Arch string
+
+	// 端口：留空表示用脚本默认值，所以不填也能装
+	BindPort       string
+	VhostHTTPPort  string
+	EntryHTTPPort  string
+	EntryHTTPSPort string
+	AllowPorts     string
 }
 
 // buildDeployCommand 拼出完整的部署命令。
@@ -56,6 +63,28 @@ func buildDeployCommand(panelURL, token string, f nodeDeployForm) string {
 	if f.Arch != "" {
 		b.WriteString(" --arch=")
 		b.WriteString(f.Arch)
+	}
+
+	// 端口只在用户改过时才写进命令：
+	// 默认值交给脚本，命令保持短，也避免把默认值锁死在历史命令里
+	for _, p := range []struct {
+		flag  string
+		value string
+	}{
+		{"--bind-port", f.BindPort},
+		{"--vhost-http-port", f.VhostHTTPPort},
+		{"--entry-http-port", f.EntryHTTPPort},
+		{"--entry-https-port", f.EntryHTTPSPort},
+		{"--allow-ports", f.AllowPorts},
+	} {
+		if p.value == "" {
+			continue
+		}
+
+		b.WriteString(" ")
+		b.WriteString(p.flag)
+		b.WriteString("=")
+		b.WriteString(quoteShell(p.value))
 	}
 
 	return b.String()

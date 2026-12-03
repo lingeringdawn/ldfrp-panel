@@ -83,8 +83,13 @@ func (s *Server) nodeTokenCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	form := nodeDeployForm{
-		Name: name,
-		Arch: strings.TrimSpace(r.PostFormValue("arch")),
+		Name:           name,
+		Arch:           strings.TrimSpace(r.PostFormValue("arch")),
+		BindPort:       strings.TrimSpace(r.PostFormValue("bind_port")),
+		VhostHTTPPort:  strings.TrimSpace(r.PostFormValue("vhost_http_port")),
+		EntryHTTPPort:  strings.TrimSpace(r.PostFormValue("entry_http_port")),
+		EntryHTTPSPort: strings.TrimSpace(r.PostFormValue("entry_https_port")),
+		AllowPorts:     strings.TrimSpace(r.PostFormValue("allow_ports")),
 	}
 
 	// 校验架构取值，避免拼出脚本不认识的参数

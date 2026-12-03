@@ -94,6 +94,7 @@ usage() {
   --vhost-https-port=<端口>  frps HTTPS vhost 端口，默认 0（不启用）
   --entry-http-port=<端口>   节点 HTTP 入口，默认 80
   --entry-https-port=<端口>  节点 HTTPS 入口，默认 443
+  --allow-ports=<范围>       TCP / UDP 隧道可用的端口段，默认 30000-39999
   --bin-dir=<目录>           安装目录，默认 /usr/local/bin
 
 80/443 已经被别的服务占用时，用后两项改到别的端口。
@@ -113,6 +114,7 @@ for arg in "$@"; do
         --vhost-https-port=*) PORTS="$PORTS --vhost-https-port=${arg#*=}" ;;
         --entry-http-port=*)  ENTRY_HTTP="${arg#*=}"; PORTS="$PORTS --entry-http-port=${arg#*=}" ;;
         --entry-https-port=*) ENTRY_HTTPS="${arg#*=}"; PORTS="$PORTS --entry-https-port=${arg#*=}" ;;
+        --allow-ports=*)      PORTS="$PORTS --allow-ports=${arg#*=}" ;;
         -h|--help)   usage ;;
         *)           echo "未知参数: $arg"; usage ;;
     esac

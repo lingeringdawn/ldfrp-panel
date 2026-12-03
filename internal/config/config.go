@@ -96,6 +96,8 @@ type Config struct {
 	// 机器上已有 nginx 之类占用 80/443 时，装节点时就要能改，
 	// 否则入口起不来、只能等装完再去控制台改。
 	BindPort       int
+	// AllowPorts 是 TCP / UDP 隧道可用的端口段，仅节点用
+	AllowPorts     string
 	VhostHTTPPort  int
 	VhostHTTPSPort int
 	EntryHTTPPort  int
@@ -223,6 +225,7 @@ func Load(args []string) (*Config, error) {
 		forcePair  = fs.Bool("force-pair", false, "忽略本地已有身份，强制重新绑定")
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
+	allowPorts = fs.String("allow-ports", envOr("LDFRP_ALLOW_PORTS", ""), "给 TCP/UDP 隧道用的端口段，例如 30000-39999")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
 		vhostHTTPS = fs.Int("vhost-https-port", envInt("LDFRP_VHOST_HTTPS_PORT", -1), "frps HTTPS vhost 端口")
 		entryHTTP  = fs.Int("entry-http-port", envInt("LDFRP_ENTRY_HTTP_PORT", -1), "节点 HTTP 入口端口")
@@ -271,6 +274,7 @@ func Load(args []string) (*Config, error) {
 		ForcePair:  *forcePair,
 
 		BindPort:       *bindPort,
+		AllowPorts:     strings.TrimSpace(*allowPorts),
 		VhostHTTPPort:  *vhostHTTP,
 		VhostHTTPSPort: *vhostHTTPS,
 		EntryHTTPPort:  *entryHTTP,

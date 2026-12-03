@@ -62,7 +62,46 @@
         程序由面板统一分发：第一次装的时候面板会去下载一次并保存，之后所有机器都从面板取，不用各自连外网。
       </p>
 
-      <button class="btn primary" type="submit">生成部署命令</button>
+              <p class="hint" style="margin:16px 0 6px">
+          端口。不改就用默认值；和那台机器上已有的服务撞了，在这里改掉再装，省得装完连不上再回来调。
+        </p>
+
+        <div class="row3">
+          <label class="field">
+            <span>客户端连接端口</span>
+            <input name="bind_port" type="number" min="1" max="65535" placeholder="7000">
+            <em class="hint">客户端通过它连上来，必须能在公网访问</em>
+          </label>
+          <label class="field">
+            <span>HTTP 对外端口</span>
+            <input name="entry_http_port" type="number" min="0" max="65535" placeholder="80">
+            <em class="hint">访客用 http 访问隧道时走这个，0 表示不开</em>
+          </label>
+          <label class="field">
+            <span>HTTPS 对外端口</span>
+            <input name="entry_https_port" type="number" min="0" max="65535" placeholder="443">
+            <em class="hint">访客用 https 访问隧道时走这个，0 表示不开</em>
+          </label>
+        </div>
+
+        <div class="row3">
+          <label class="field">
+            <span>内部转发端口</span>
+            <input name="vhost_http_port" type="number" min="0" max="65535" placeholder="8080">
+            <em class="hint">只在节点本机监听，不对外开放，一般不用改</em>
+          </label>
+          <label class="field">
+            <span>TCP / UDP 隧道端口段</span>
+            <input name="allow_ports" maxlength="255" placeholder="30000-39999">
+            <em class="hint">这类隧道会从这段里分配端口，整段都要在防火墙放行</em>
+          </label>
+        </div>
+
+        <p class="hint" style="margin:0 0 8px">
+          程序由面板统一分发：第一次装的时候面板会去下载一次并保存，之后所有机器都从面板取，不用各自连外网。
+        </p>
+
+        <button class="btn primary" type="submit">生成部署命令</button>
     </form>
   </div>
 </section>

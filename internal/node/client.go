@@ -58,6 +58,9 @@ type PortChoice struct {
 	VhostHTTPSPort int `json:"vhost_https_port,omitempty"`
 	EntryHTTPPort  int `json:"entry_http_port,omitempty"`
 	EntryHTTPSPort int `json:"entry_https_port,omitempty"`
+	// AllowPorts 是给 TCP / UDP 隧道用的端口段，比如 30000-39999。
+	// 在节点页添加节点时就能指定，省得装完再回来改。
+	AllowPorts string `json:"allow_ports,omitempty"`
 }
 
 // RegisterResponse 是控制台的应答。

@@ -181,7 +181,7 @@ func specPortResults(s *Spec) []PortResult {
 func portsFromConfig(cfg *config.Config) *PortChoice {
 	// -1 表示命令行没给这一项
 	if cfg.BindPort < 0 && cfg.VhostHTTPPort < 0 && cfg.VhostHTTPSPort < 0 &&
-		cfg.EntryHTTPPort < 0 && cfg.EntryHTTPSPort < 0 {
+		cfg.EntryHTTPPort < 0 && cfg.EntryHTTPSPort < 0 && cfg.AllowPorts == "" {
 		return nil
 	}
 
@@ -206,6 +206,8 @@ func portsFromConfig(cfg *config.Config) *PortChoice {
 	if cfg.EntryHTTPSPort > 0 {
 		choice.EntryHTTPSPort = cfg.EntryHTTPSPort
 	}
+
+	choice.AllowPorts = cfg.AllowPorts
 
 	return choice
 }
