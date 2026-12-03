@@ -10,6 +10,11 @@
 //   <form data-confirm="…" data-confirm-options="卸载并删除"> → 三个按钮
 //
 // 选项按钮提交时会在表单里塞一个同名的 hidden input，后端据此分派。
+//
+// 拦的是 click 而不是 submit：submit 那条路要用一个「已确认」的标志
+// 跳过自己，而那个标志一旦残留（提交没真正跳转、网络错误、后端报错），
+// 下次点同一个按钮就会既不弹窗也不提交——看起来就是按钮坏了。
+// 拦 click 之后每次点都重新走一遍，没有需要维护的状态。
 (function () {
     var overlay = null;
 
@@ -33,9 +38,9 @@
         }
     }
 
-    // ask 显示弹窗，返回一个 Promise<{value}>，取消时 value 为 null
+    // ask 显示弹窗，resolve 出选中的值，取消时为 null
     function ask(text, options) {
-        if (!overlay) {
+        if (!overlay || !overlay.parentNode) {
             build();
         }
 
@@ -68,7 +73,7 @@
 
             overlay.hidden = false;
 
-            // 点背景关闭
+            // 点背景也能取消
             overlay.onclick = function (ev) {
                 if (ev.target === overlay) {
                     close();
@@ -78,33 +83,47 @@
         });
     }
 
-    document.addEventListener('submit', function (event) {
-        var form = event.target;
+    // submitForm 直接提交表单。
+    //
+    // 不用 requestSubmit：它会把 submit 事件再发一遍，绕一圈又回到
+    // 这里的判断逻辑。form.submit() 不发事件，一次到位。
+    function submitForm(form) {
+        HTMLFormElement.prototype.submit.call(form);
+    }
 
-        if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) {
+    document.addEventListener('click', function (event) {
+        var btn = event.target.closest('button[type="submit"]');
+
+        if (!btn) {
             return;
         }
 
-        // 已经确认过：放行
-        if (form.dataset.confirmed === '1') {
-            delete form.dataset.confirmed;
+        var form = btn.form;
 
+        if (!form || !form.dataset.confirm) {
             return;
         }
 
+        // 已经在我们手里了，别再让浏览器自己提交一次
         event.preventDefault();
         event.stopPropagation();
+
+        // 清掉上一次留下的选择：选过「卸载并删除」之后那个 hidden input
+        // 会一直挂在表单里，下次选「仅删除记录」还是会把 uninstall=1 带上。
+        var stale = form.querySelector('input[name="uninstall"]');
+
+        if (stale) {
+            stale.remove();
+        }
 
         var options = [{ label: '确定', value: 'yes', cls: 'primary' }];
 
         if (form.dataset.confirmOptions) {
-            var extra = form.dataset.confirmOptions.split('|');
-
-            options = extra.map(function (item, i) {
+            options = form.dataset.confirmOptions.split('|').map(function (item, i) {
                 return {
                     label: item,
                     value: i === 0 ? 'yes-uninstall' : 'yes',
-                    cls: i === 0 ? 'danger' : 'primary'
+                    cls: i === 0 ? 'danger' : 'primary',
                 };
             });
         }
@@ -123,8 +142,11 @@
                 form.appendChild(field);
             }
 
-            form.dataset.confirmed = '1';
-            form.requestSubmit();
+            submitForm(form);
+        }).catch(function () {
+            // 弹窗这条路出了任何问题都退回直接提交：
+            // 用户点的是删除，最差也该把记录删掉，而不是毫无反应。
+            submitForm(form);
         });
     });
 })();
