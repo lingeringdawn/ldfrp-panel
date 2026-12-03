@@ -516,3 +516,50 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
   .diag-passed-item { flex-wrap: wrap; }
   .diag-passed-title { min-width: 0; }
 }
+/* ---- 首页「下一步」 ---- */
+
+.next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.next-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #e3e3e8);
+  border-radius: 8px;
+  background: var(--bg-soft, #fafafa);
+}
+
+.next-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.next-step-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.next-step-why {
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+  margin-top: 2px;
+  line-height: 1.55;
+}
+
+.next-step .btn {
+  flex: none;
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .next-step {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

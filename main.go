@@ -139,6 +139,14 @@ func run() error {
 
 	srv := web.New(cfg, db, settings, sessions, renderer, events, version, logger)
 
+	// 设置里启用了本机节点就激活面板自己的节点功能。
+	// 这里失败不阻断面板启动：面板本身还能用，只是这台机器不对外服务。
+	if err := srv.StartLocal(logger); err != nil {
+		logger.Warn("本机节点未能激活", "err", err)
+	}
+
+	defer srv.StopLocal()
+
 	// ---- 证书 ----
 	//
 	// 两种模式按部署者愿意提供的信息自动选择：

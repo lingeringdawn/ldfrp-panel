@@ -18,6 +18,56 @@
 <section class="card">
   <div class="card-head">
     <div>
+      <h2 class="card-title">本机节点</h2>
+      <p class="hint" style="margin:2px 0 0">
+        面板本身就能当节点用，不需要另外安装。启用后面板这台机器直接对外提供服务。
+      </p>
+    </div>
+    <form method="post" action="/nodes/local">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input type="hidden" name="enable" value="{{if .LocalEnabled}}0{{else}}1{{end}}">
+      <button class="btn {{if .LocalEnabled}}ghost{{else}}primary{{end}} sm" type="submit">{{if .LocalEnabled}}停用{{else}}启用{{end}}</button>
+    </form>
+  </div>
+
+  <p class="hint" style="margin:0 0 10px">
+    当前状态：<strong>{{if .LocalRunning}}已启用{{else}}未启用{{end}}</strong>
+  </p>
+
+  <form method="post" action="/nodes/local" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="hidden" name="enable" value="1">
+    <div class="row3">
+      <label class="field">
+        <span>客户端连接端口</span>
+        <input name="bind_port" type="number" min="1" max="65535" value="{{.LocalPorts.Bind}}">
+      </label>
+      <label class="field">
+        <span>HTTP 对外端口</span>
+        <input name="entry_http_port" type="number" min="0" max="65535" value="{{.LocalPorts.HTTP}}">
+      </label>
+      <label class="field">
+        <span>HTTPS 对外端口</span>
+        <input name="entry_https_port" type="number" min="0" max="65535" value="{{.LocalPorts.HTTPS}}">
+      </label>
+    </div>
+    <div class="row3">
+      <label class="field">
+        <span>内部转发端口</span>
+        <input name="vhost_http_port" type="number" min="0" max="65535" value="{{.LocalPorts.Vhost}}">
+      </label>
+      <label class="field">
+        <span>TCP / UDP 隧道端口段</span>
+        <input name="allow_ports" maxlength="255" value="{{.LocalPorts.Allow}}">
+      </label>
+    </div>
+    <p class="hint" style="margin:0 0 8px">端口不能和面板自己、以及这台机器上已有的服务冲突。</p>
+    <button class="btn primary" type="submit">保存并应用</button>
+  </form>
+</section>
+<section class="card">
+  <div class="card-head">
+    <div>
       <h2 class="card-title">节点</h2>
       <p class="hint" style="margin:2px 0 0">
         {{if .Nodes}}共 {{.Count}} 个节点{{else}}还没有节点
@@ -189,9 +239,6 @@
     </table>
   </div>
   {{else}}
-  <p class="empty">
-    点击「添加节点」生成部署命令，然后在目标机器上执行。
-    节点会主动连回面板，不需要开放任何管理端口。
-  </p>
+  <p class="empty">{{.NodeEmptyHint}}</p>
 {{end}}</section>
 {{end}}

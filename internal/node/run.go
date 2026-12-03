@@ -41,11 +41,12 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		state = &State{}
 	}
 
-	mgr := frps.New(ctx, log)
-	defer mgr.Stop()
+	// frps 与 80/443 入口打包成 Runtime：
+	// 同机部署时面板会直接调它，走同一份实现。
+	rt := NewRuntime(ctx, log)
+	defer rt.Stop()
 
-	// 节点自己的 80/443 入口：终止 TLS 并反代到 frps 的 vhost
-	ent := &entry{}
+	mgr := rt.Manager()
 
 	// 自检收集器：把节点侧的启动结果攒起来，随心跳上报
 	probe := newProber(cfg.DataDir)
@@ -67,7 +68,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 			)
 
 			// 入口依赖 frps 的 vhost 端口，必须等 frps 起来再启
-			entErr := ent.start(ctx, mgr, state.TLS, state.Spec, log)
+			entErr := rt.Apply(ctx, state.Spec, state.TLS, log)
 			if entErr != nil {
 				log.Warn("入口启动失败", "err", entErr)
 			}
@@ -129,7 +130,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 			} else {
 				probe.recordFrps(true, state.Spec.Version, nil)
 
-				entErr := ent.start(ctx, mgr, state.TLS, state.Spec, log)
+				entErr := rt.Apply(ctx, state.Spec, state.TLS, log)
 				if entErr != nil {
 					log.Warn("入口启动失败", "err", entErr)
 				}
@@ -153,7 +154,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 
 	log.Info("节点已就绪，开始心跳", "panel", cfg.PanelURL, "interval", HeartbeatInterval.String())
 
-	return heartbeatLoop(ctx, client, stateStore, state, mgr, ent, probe, host, log)
+	return heartbeatLoop(ctx, client, stateStore, state, rt, probe, host, log)
 }
 
 // specPortResults 把配置里的端口整理成绑定结果。
@@ -252,8 +253,7 @@ func heartbeatLoop(
 	client *Client,
 	stateStore *StateStore,
 	state *State,
-	mgr *frps.Manager,
-	ent *entry,
+	rt *Runtime,
 	probe *prober,
 	host string,
 	log *slog.Logger,
@@ -281,11 +281,11 @@ func heartbeatLoop(
 			}
 
 			resp, err := client.Heartbeat(ctx, state.NodeKey, HeartbeatRequest{
-				FrpsRunning:    mgr.Running(),
+				FrpsRunning:    rt.Started(),
 				AppliedVersion: applied,
 				Hostname:       host,
 				CertVersion:    certVersion,
-				Traffic:        collectTraffic(ctx, mgr, log),
+				Traffic:        collectTraffic(ctx, rt.Manager(), log),
 					Checks:         probe.snapshot(),
 			})
 
@@ -312,14 +312,10 @@ func heartbeatLoop(
 			if resp.Config != nil {
 				log.Info("收到新配置", "version", resp.Config.Version)
 
-				// 先关入口再启 frps：入口可能正占着 frps 要绑的端口
-				// （比如把 bindPort 从 17700 改成 443 时）
-				ent.stop()
-
-				if err := applySpec(ctx, mgr, resp.Config, log); err != nil {
+				// Runtime 内部会先关入口再换 frps：
+				// 入口可能正占着 frps 要绑的端口（比如把 bindPort 改成 443 时）
+				if err := rt.Apply(ctx, resp.Config, state.TLS, log); err != nil {
 					log.Error("应用新配置失败", "err", err)
-					// 起不来也要把入口拉回去，否则整台节点就没有对外服务了
-					_ = ent.start(ctx, mgr, state.TLS, state.Spec, log)
 
 					continue
 				}
@@ -338,7 +334,7 @@ func heartbeatLoop(
 				continue
 			}
 
-			if err := ent.start(ctx, mgr, state.TLS, state.Spec, log); err != nil {
+			if err := rt.Apply(ctx, state.Spec, state.TLS, log); err != nil {
 				log.Warn("入口重启失败", "err", err)
 			}
 

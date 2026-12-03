@@ -48,6 +48,9 @@ type Server struct {
 	// 自检结果缓存：一次检查要发真实网络请求，不适合每次开页面都跑
 	diagMu    sync.Mutex
 	diagCache *diagSnapshot
+	// 本机节点：激活面板自身的节点功能，不是另一个实例
+	local localNode
+
 
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
 	localCA *cert.LocalCA
@@ -99,6 +102,7 @@ func New(
 	}
 
 	// 程序下载：节点和客户端都从这里拿，面板回源一次后长期缓存
+
 	s.binaries = &binaryStore{
 		dir:      filepath.Join(cfg.DataDir, "binaries"),
 		version:  version,
@@ -145,27 +149,24 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /logout", s.logout)
 
 	// 需要登录
-	// 引导页自己处理登录态，不走 requireSetup：否则未完成时会死循环重定向
-	s.mux.HandleFunc("GET /setup", s.requireUser(s.setupPage))
-	s.mux.HandleFunc("GET /setup/status", s.requireUser(s.setupStatus))
 
-	s.mux.HandleFunc("GET /{$}", s.requireSetup(s.home))
+	s.mux.HandleFunc("GET /{$}", s.requireUser(s.home))
 	s.mux.HandleFunc("GET /profile", s.requireUser(s.profilePage))
 	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
 
 	// 设备
-	s.mux.HandleFunc("GET /devices", s.requireSetup(s.devicesPage))
-	s.mux.HandleFunc("POST /devices/pair", s.requireSetup(s.devicePairCreate))
-	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireSetup(s.deviceDelete))
-	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireSetup(s.deviceUpgrade))
-	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireSetup(s.deviceRebind))
-	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireSetup(s.deviceRevoke))
+	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
+	s.mux.HandleFunc("POST /devices/pair", s.requireUser(s.devicePairCreate))
+	s.mux.HandleFunc("POST /devices/{id}/delete", s.requireUser(s.deviceDelete))
+	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireUser(s.deviceUpgrade))
+	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireUser(s.deviceRebind))
+	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireUser(s.deviceRevoke))
 
 	// 隧道
-	s.mux.HandleFunc("GET /tunnels", s.requireSetup(s.tunnelsPage))
-	s.mux.HandleFunc("POST /tunnels", s.requireSetup(s.tunnelCreate))
-	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireSetup(s.tunnelDelete))
-	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireSetup(s.tunnelBind))
+	s.mux.HandleFunc("GET /tunnels", s.requireUser(s.tunnelsPage))
+	s.mux.HandleFunc("POST /tunnels", s.requireUser(s.tunnelCreate))
+	s.mux.HandleFunc("POST /tunnels/{id}/delete", s.requireUser(s.tunnelDelete))
+	s.mux.HandleFunc("POST /tunnels/{id}/bind", s.requireUser(s.tunnelBind))
 
 	// 管理员
 	s.mux.HandleFunc("GET /nodes", s.requireAdmin(s.nodesPage))
@@ -183,7 +184,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
 	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
-	s.mux.HandleFunc("GET /diagnostics", s.requireSetup(s.diagnosticsPage))
+	s.mux.HandleFunc("GET /diagnostics", s.requireUser(s.diagnosticsPage))
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 
@@ -199,6 +200,8 @@ func (s *Server) routes() {
 	// 二进制就是控制台自己，保证版本一致。
 	s.mux.HandleFunc("GET /dl/{os}/{arch}", s.binaries.Handle)
 	s.mux.HandleFunc("POST /diagnostics/run", s.runDiagnostics)
+	// 本机节点：启用面板自身的节点功能
+	s.mux.HandleFunc("POST /nodes/local", s.requireAdmin(s.nodeLocalSave))
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
 	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)
 	s.mux.HandleFunc("GET /install-agent.ps1", s.installAgentPS1)

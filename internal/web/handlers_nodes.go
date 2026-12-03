@@ -40,6 +40,16 @@ func (s *Server) nodesPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := s.newPage(w, r, "节点", "nodes")
+	d["LocalEnabled"] = s.LocalEnabled()
+	d["LocalRunning"] = s.LocalRunning()
+	d["NodeEmptyHint"] = s.nodeEmptyHint()
+	d["LocalPorts"] = map[string]any{
+		"Bind":  settingInt(s, setLocalBind, 7000),
+		"Vhost": settingInt(s, setLocalVhost, 8080),
+		"HTTP":  settingInt(s, setLocalHTTPPort, 80),
+		"HTTPS": settingInt(s, setLocalHTTPS, 443),
+		"Allow": s.settings.Get(setLocalPorts),
+	}
 	d["Nodes"] = rows
 	d["Count"] = len(list)
 

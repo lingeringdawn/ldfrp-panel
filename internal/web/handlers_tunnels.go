@@ -128,6 +128,9 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 	d["DomainSuffix"] = s.settings.Get("tunnel.domain_suffix")
 	d["Approved"] = user.Active()
 
+	d["HasDevice"] = len(devices) > 0
+	d["HasNodes"] = s.anyNodeOnline(r)
+
 	s.render(w, r, http.StatusOK, "tunnels", d)
 }
 
@@ -285,6 +288,7 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 
 	// 通知设备重新拉配置
 	s.notifyDevice(tunnel.DeviceID)
+	s.notifyLocalNode()
 
 	setFlash(w, flashOK, "隧道已创建")
 	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
@@ -325,6 +329,7 @@ func (s *Server) tunnelDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.notifyDevice(tunnel.DeviceID)
+	s.notifyLocalNode()
 
 	setFlash(w, flashOK, "隧道已删除")
 	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
@@ -390,6 +395,7 @@ func (s *Server) tunnelBind(w http.ResponseWriter, r *http.Request) {
 
 	s.notifyDevice(old)
 	s.notifyDevice(target)
+	s.notifyLocalNode()
 
 	msg := "已解绑"
 	if target != nil {
@@ -574,6 +580,18 @@ func (s *Server) typeAllowed(ctx context.Context, typ string) bool {
 	}
 
 	return false
+}
+
+// notifyLocalNode 让本机节点立即应用新配置。
+//
+// 独立节点靠心跳的 30 秒周期感知变化；本机节点没必要等那么久，
+// 隧道一建好就该能用。
+func (s *Server) notifyLocalNode() {
+	if !s.LocalRunning() {
+		return
+	}
+
+	go s.ReloadLocal(context.Background(), s.log)
 }
 
 // notifyDevice 通知某台设备配置有变化，让它重新拉取。

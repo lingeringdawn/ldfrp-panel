@@ -193,6 +193,17 @@ var defaultSettings = map[string]string{
 	"tunnel.port_min":         "30000",
 	"tunnel.port_max":         "39999",
 
+	// 本机节点：激活面板自身的节点功能
+	//
+	// 一份二进制里有面板、节点、客户端三套模块，这里决定「这台机器
+	// 要不要同时当节点」。开启后不需要另装、不需要令牌、不走进册和心跳。
+	"node.local.enabled":          "0",
+	"node.local.bind_port":        "7000",
+	"node.local.vhost_http_port":  "8080",
+	"node.local.entry_http_port":  "80",
+	"node.local.entry_https_port": "443",
+	"node.local.allow_ports":      "30000-39999",
+
 	// 流量
 	"traffic.sample_seconds": "5",
 }

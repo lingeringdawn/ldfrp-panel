@@ -1,4 +1,20 @@
 {{define "content"}}
+{{if .HasNextSteps}}
+<section class="card" style="border-left:3px solid var(--accent, #2563eb)">
+  <h2 class="card-title" style="font-size:15px">下一步</h2>
+  <div class="next-steps">
+    {{range .NextSteps}}
+    <div class="next-step">
+      <div class="next-step-body">
+        <div class="next-step-title">{{.Title}}</div>
+        <div class="next-step-why">{{.Why}}</div>
+      </div>
+      <a class="btn sm" href="{{.Href}}">{{.Action}}</a>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
 <section class="grid stats">
   <div class="card stat">
     <span class="stat-label">隧道</span>

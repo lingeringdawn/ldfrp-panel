@@ -92,9 +92,15 @@
     </table>
   </div>
   {{else}}
-  <p class="empty">
-    还没有设备。点「添加设备」拿到安装命令，粘贴到目标机器执行即可。
-  </p>
+  <div class="empty">
+    <p>还没有设备。点「添加设备」拿到安装命令，粘贴到目标机器执行即可。</p>
+    {{if not .HasNodes}}
+    <p style="margin:8px 0 0">
+      目前没有在线节点。设备可以正常添加，但隧道要等有节点之后才能跑起来。
+      {{if .IsAdmin}}<a href="/nodes">去添加节点</a>{{end}}
+    </p>
+    {{end}}
+  </div>
   {{end}}
 </section>
 

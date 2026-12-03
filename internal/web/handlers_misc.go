@@ -294,6 +294,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	d["Tunnels"] = rows
 	d["Pending"] = user.Status == "pending"
 
+	// 把「还没做完的事」直接放在首页：用户在哪一页就看到哪一页的提示
+	s.attachSteps(r, d)
+
 	s.render(w, r, http.StatusOK, "home", d)
 }
 

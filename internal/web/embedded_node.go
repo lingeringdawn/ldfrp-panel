@@ -1,0 +1,319 @@
+package web
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/node"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
+)
+
+// 本机节点。
+//
+// 面板这个二进制里节点功能是完整的，所以「这台机器同时也当节点用」
+// 只是把它激活，不是再装一份、也不是另起一个进程。
+//
+// 对比独立节点，这里少了三件事：
+//
+//	令牌    不需要，自己给自己签发
+//	注册    不需要，直接写一条 is_local 记录
+//	心跳    不需要，配置变了直接重新应用
+//
+// 剩下的是同一份 node.Runtime：frps 加 80/443 入口。
+
+// 设置键。
+const (
+	setLocalEnabled  = "node.local.enabled"
+	setLocalBind     = "node.local.bind_port"
+	setLocalVhost    = "node.local.vhost_http_port"
+	setLocalHTTPPort = "node.local.entry_http_port"
+	setLocalHTTPS    = "node.local.entry_https_port"
+	setLocalPorts    = "node.local.allow_ports"
+)
+
+// localNode 管理本机节点的运行状态。
+type localNode struct {
+	mu     sync.Mutex
+	rt     *node.Runtime
+	node   *store.Node
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+// LocalEnabled 报告设置里是否启用了本机节点。
+func (s *Server) LocalEnabled() bool {
+	return s.settings.Bool(setLocalEnabled, false)
+}
+
+// LocalRunning 报告本机节点当前是否在跑。
+func (s *Server) LocalRunning() bool {
+	s.local.mu.Lock()
+	defer s.local.mu.Unlock()
+
+	return s.local.rt != nil
+}
+
+// StartLocal 按当前设置激活本机节点。
+//
+// 已经跑着就先停掉再起：端口可能改过，配置也可能变过。
+//
+// 注意用的是 s.baseCtx 而不是调用方的 ctx：frps 和入口要长期运行，
+// 挂到 HTTP 请求的 ctx 上会在请求结束的瞬间被取消——
+// 表现就是「点了启用、日志说已激活、端口却立刻没了」。
+func (s *Server) StartLocal(log *slog.Logger) error {
+	s.local.mu.Lock()
+	defer s.local.mu.Unlock()
+
+	return s.startLocalLocked(log)
+}
+
+// startLocalLocked 是 StartLocal 的实现，调用方必须已持有 s.local.mu。
+func (s *Server) startLocalLocked(log *slog.Logger) error {
+	if s.local.rt != nil {
+		s.local.rt.Stop()
+		s.local.rt = nil
+	}
+
+	// 端口或配置可能改过：旧 ctx 连同它的 frps 一起作废，重新起一个
+	if s.local.cancel != nil {
+		s.local.cancel()
+		s.local.ctx = nil
+		s.local.cancel = nil
+	}
+
+	if !s.LocalEnabled() {
+		return nil
+	}
+
+	s.local.ctx, s.local.cancel = context.WithCancel(context.Background())
+
+	ctx := s.local.ctx
+
+	n, err := s.ensureLocalNode(ctx)
+	if err != nil {
+		return err
+	}
+
+	cert, err := s.nodeCertificate(ctx)
+	if err != nil {
+		log.Warn("本机节点取证书失败，先不启用入口 TLS", "err", err)
+	}
+
+	rt := node.NewRuntime(ctx, log)
+
+	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {
+		rt.Stop()
+
+		return err
+	}
+
+	s.local.rt = rt
+	s.local.node = n
+
+	log.Info("本机节点已激活",
+		"bind", n.BindPort,
+		"entryHTTP", n.EntryHTTPPort,
+		"entryHTTPS", n.EntryHTTPSPort,
+	)
+
+	return nil
+}
+
+// StopLocal 停掉本机节点。
+func (s *Server) StopLocal() {
+	s.local.mu.Lock()
+	defer s.local.mu.Unlock()
+
+	if s.local.rt != nil {
+		s.local.rt.Stop()
+		s.local.rt = nil
+	}
+
+	if s.local.cancel != nil {
+		s.local.cancel()
+		s.local.ctx = nil
+		s.local.cancel = nil
+	}
+}
+
+// ReloadLocal 重新下发配置给本机节点。
+//
+// 隧道增删、端口调整都走这里：独立节点靠心跳的 30 秒周期感知变化，
+// 本机的没必要等——直接重新应用。
+func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
+	s.local.mu.Lock()
+	rt, current := s.local.rt, s.local.node
+	s.local.mu.Unlock()
+
+	if rt == nil {
+		return
+	}
+
+	n, err := s.nodes.Find(ctx, current.ID)
+	if err != nil {
+		log.Warn("读取本机节点失败", "err", err)
+
+		return
+	}
+
+	cert, err := s.nodeCertificate(ctx)
+	if err != nil {
+		log.Warn("本机节点取证书失败", "err", err)
+	}
+
+	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {
+		log.Warn("本机节点应用配置失败", "err", err)
+	}
+}
+
+// ensureLocalNode 保证数据库里有且只有一条本机节点记录，端口取自设置。
+//
+// 端口改了就直接更新那条记录：本机节点的身份不靠令牌，没有「重新注册」的概念。
+func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
+	n, err := s.nodes.Local(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	suffix := strings.TrimSpace(s.settings.Get("tunnel.domain_suffix"))
+
+	if n == nil {
+		n = &store.Node{
+			Name:    "本机",
+			Enabled: true,
+			IsLocal: true,
+			MaxLevel: 99,
+		}
+
+		// 本机节点的地址就是面板自己
+		if ip := s.selfAddress(); ip != "" {
+			n.IP = ip
+			n.PublicIP = ip
+		}
+	}
+
+	n.BindPort = settingInt(s, setLocalBind, 7000)
+	n.VhostHTTPPort = settingInt(s, setLocalVhost, 8080)
+	n.EntryHTTPPort = settingInt(s, setLocalHTTPPort, 80)
+	n.EntryHTTPSPort = settingInt(s, setLocalHTTPS, 443)
+	n.AllowPorts = s.settings.Get(setLocalPorts)
+
+	if n.AllowPorts == "" {
+		n.AllowPorts = "30000-39999"
+	}
+
+	if n.FrpToken == "" {
+		n.FrpToken = randomString(16)
+	}
+
+	if n.Name == "" {
+		n.Name = "本机"
+	}
+
+	n.Enabled = true
+	n.IsLocal = true
+
+	_ = suffix
+
+	if n.ID == 0 {
+		id, err := s.nodes.Create(ctx, n)
+		if err != nil {
+			return nil, err
+		}
+
+		n.ID = id
+
+		return n, nil
+	}
+
+	if err := s.nodes.Update(ctx, n); err != nil {
+		return nil, err
+	}
+
+	return n, nil
+}
+
+// selfAddress 猜一个「对外地址」给本机节点用。
+//
+// 优先公网地址：本机节点也要被外部客户端连。探测不到就退回本地回环，
+// 至少自检会明确报出「地址不是公网地址」而不是留空。
+func (s *Server) selfAddress() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	if ip := node.DetectPublicIP(ctx); ip != "" {
+		return ip
+	}
+
+	return "127.0.0.1"
+}
+
+// settingInt 读一个整数设置，缺省或非法时用 fallback。
+func settingInt(s *Server, key string, fallback int) int {
+	v := strings.TrimSpace(s.settings.Get(key))
+	if v == "" {
+		return fallback
+	}
+
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return fallback
+	}
+
+	return n
+}
+
+
+
+// 本机节点的启用与端口设置。
+//
+// 保存后立即生效：不需要重启面板，也不需要去那台机器上做任何事。
+func (s *Server) nodeLocalSave(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	ctx := r.Context()
+
+	enable := r.PostFormValue("enable") == "1"
+
+	// 端口只在勾选启用时读：停用按钮那个表单不带端口字段，
+	// 直接存会把它们全写成 0。
+	if enable {
+		values := map[string]string{
+			setLocalBind:     r.PostFormValue("bind_port"),
+			setLocalVhost:    r.PostFormValue("vhost_http_port"),
+			setLocalHTTPPort: r.PostFormValue("entry_http_port"),
+			setLocalHTTPS:    r.PostFormValue("entry_https_port"),
+			setLocalPorts:    r.PostFormValue("allow_ports"),
+			setLocalEnabled:  "1",
+		}
+
+		for k, v := range values {
+			if err := s.settings.Set(ctx, k, strings.TrimSpace(v)); err != nil {
+				s.log.Error("保存本机节点设置失败", "key", k, "err", err)
+			}
+		}
+	} else {
+		if err := s.settings.Set(ctx, setLocalEnabled, "0"); err != nil {
+			s.log.Error("停用本机节点失败", "err", err)
+		}
+	}
+
+	if err := s.StartLocal(s.log); err != nil {
+		setFlash(w, flashErr, "本机节点启动失败："+err.Error())
+	} else if enable {
+		setFlash(w, flashOK, "本机节点已启用")
+	} else {
+		setFlash(w, flashOK, "本机节点已停用")
+	}
+
+	http.Redirect(w, r, "/nodes", http.StatusSeeOther)
+}
