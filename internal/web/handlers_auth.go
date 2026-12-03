@@ -34,6 +34,8 @@ func (s *Server) newPage(w http.ResponseWriter, r *http.Request, title, active s
 		"Year":      time.Now().Year(),
 		// 管理侧还是用户侧，导航按它切换
 		"AdminView": "0",
+		// 静态资源的版本标记：内容变了 URL 就变，浏览器不会用旧文件
+		"AssetVersion": s.assetVersion,
 	}
 
 	// /admin 开头的都是管理侧；节点页和自检虽然不在 /admin 下，

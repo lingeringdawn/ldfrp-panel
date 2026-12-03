@@ -52,6 +52,8 @@ type Server struct {
 	local localNode
 	// 设备指令状态：下发的操作执行到哪一步了
 	commands commandBoard
+	// 静态资源的内容哈希，页面引用时带上它
+	assetVersion string
 
 
 	// localCA 是控制台的签发机构，给节点签隧道域名证书
@@ -140,6 +142,9 @@ func (s *Server) routes() {
 	if err != nil {
 		panic("静态资源目录缺失：" + err.Error())
 	}
+
+	// 页面里的引用会带上内容哈希，缓存可以放心设长
+	s.assetVersion = assetVersion(sub)
 
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServer(http.FS(sub)))))
 
@@ -260,9 +265,13 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 //
 // 资源路径带内容哈希（由构建脚本注入）时不担心更新过期；
 // 这里先给一天，够减少重复下载。
+// cacheStatic 给静态资源加长缓存。
+//
+// 可以设这么长是因为引用处带了内容哈希（见 assets.go）：
+// 文件一变 URL 就变，不会出现「改了代码但浏览器还在跑旧的」。
 func cacheStatic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		next.ServeHTTP(w, r)
 	})
 }

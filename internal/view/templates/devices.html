@@ -78,11 +78,13 @@
                 <button class="btn ghost sm" type="submit" title="设备连不上面板时，用它换一套新身份重新连上">重新绑定</button>
               </form>
               {{end}}
+              {{if .Online}}
               <form method="post" action="/devices/{{.Device.ID}}/revoke" class="inline"
                     data-confirm="撤销后这台设备立刻断开，需要重新添加才能再用。确定撤销？">
                 <input type="hidden" name="_csrf" value="{{$.CSRF}}">
                 <button class="btn ghost sm" type="submit">撤销</button>
               </form>
+              {{end}}
             {{end}}
             <form method="post" action="/devices/{{.Device.ID}}/uninstall" class="inline"
                   data-confirm="会在这台机器上停掉服务、删掉程序和数据目录，之后需要重新添加。确定卸载？">
