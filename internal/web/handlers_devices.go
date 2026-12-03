@@ -257,10 +257,12 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 	base := s.publicURL(r)
 	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base + " --upgrade"
 
+	title, hint := s.fallbackHint(dev)
+
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "设备当前不在线，需要在那台机器上执行")
-	q.Set("hint", "设备连不上面板，无法直接下发指令。执行这条命令会换成新版本，已绑定的隧道不受影响。")
+	q.Set("title", title)
+	q.Set("hint", hint+" 执行这条命令会换成新版本，已绑定的隧道不受影响。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
@@ -310,10 +312,12 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base +
 		" --token=" + token + " --rebind"
 
+	title, hint := s.fallbackHint(dev)
+
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "设备当前不在线，需要在那台机器上执行")
-	q.Set("hint", "设备连不上面板，无法直接下发指令。执行后这台机器会换一个身份重新连上，程序不用重新下载。")
+	q.Set("title", title)
+	q.Set("hint", hint+" 执行后这台机器会换一个身份重新连上，程序不用重新下载。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
@@ -426,10 +430,26 @@ func (s *Server) deviceUninstall(w http.ResponseWriter, r *http.Request) {
 		cmd = `$env:LDFRP_UNINSTALL="1"; irm ` + base + `/uninstall-agent.ps1 | iex`
 	}
 
+	title, hint := s.fallbackHint(dev)
+
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "设备当前不在线，需要在那台机器上执行")
-	q.Set("hint", "设备连不上面板，无法直接下发指令。执行后会停掉服务、删掉程序和数据目录。")
+	q.Set("title", title)
+	q.Set("hint", hint+" 执行后会停掉服务、删掉程序和数据目录。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
+}
+// fallbackHint 说明为什么没能直接下发指令。
+//
+// 「在线」有两个意思：心跳还在（设备活着），控制通道通着（能立刻指挥）。
+// 只说「设备当前不在线」会和页面上那行「在线」自相矛盾——用户看到的
+// 是这个矛盾，而不是真正的原因。
+func (s *Server) fallbackHint(dev *store.Device) (title, hint string) {
+	if dev.Online(store.NodeOnlineWindow) {
+		return "控制通道没有建立",
+			"这台设备最近还有联系，但下发指令用的连接没接上（通常是在重连）。稍等几秒再点一次，或者直接在那台机器上执行下面的命令。"
+	}
+
+	return "设备当前不在线，需要在那台机器上执行",
+		"设备连不上面板，无法直接下发指令。"
 }

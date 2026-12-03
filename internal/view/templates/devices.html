@@ -1,4 +1,5 @@
 {{define "content"}}
+<script src="/static/devices_status.js?v={{.AssetVersion}}" defer></script>
 <section class="card">
   <div class="card-head">
     <div>
@@ -45,7 +46,7 @@
       </thead>
       <tbody>
       {{range .Devices}}
-        <tr>
+        <tr data-device="{{.Device.ID}}">
           <td>{{.Device.Name}}</td>
           <td>
             {{if .Device.Platform}}{{.Device.Platform}}{{else}}<span class="muted">—</span>{{end}}
@@ -55,10 +56,10 @@
             {{if .Outdated}}<span class="pill warn" style="font-size:10.5px">可更新</span>{{end}}
             {{end}}
           </td>
-          <td>
+          <td data-conn="{{.Device.ID}}">
             {{if .Revoked}}<span class="pill off">已撤销</span>
             {{else if .Online}}<span class="pill ok">在线</span>
-            {{else}}<span class="pill">离线</span>{{end}}
+            {{else}}<span class="pill off">离线</span>{{end}}
           </td>
           <td>{{.Tunnels}}</td>
           <td><span class="hint" style="font-size:12px">{{.LastSeen}}</span></td>
@@ -120,91 +121,4 @@
     <li><strong>重新绑定</strong> —— 设备连不上面板时出现。本地身份坏了、密钥失效、记录被删过，用它换一套新身份，不用重装程序。</li>
   </ul>
 </section>
-<script>
-// 设备指令状态：就地更新，不刷新整页。
-//
-// 更新/重绑这类操作要等设备执行完，几秒到几十秒不等。
-// 原来点完只弹一条顶部提示，之后什么都看不到；这里改成每 2 秒问一次，
-// 把结果显示在对应那一行，全部结束后自动停止轮询。
-(function () {
-    var cells = document.querySelectorAll('.cmd-state');
-    if (cells.length === 0) { return; }
-
-    var timer = null;
-
-    function label(action, status, message, version) {
-        if (status === 'pending') { return '等待设备响应…'; }
-        if (status === 'running') {
-            if (action === 'update') { return '正在更新…'; }
-            if (action === 'uninstall') { return '正在卸载…'; }
-            return '正在重新绑定…';
-        }
-        if (status === 'success') { return message || '新版本已就位，正在重启'; }
-        if (status === 'ready') { return message || '已重新连接'; }
-        if (status === 'failed') { return '失败：' + (message || '未知原因'); }
-        return '';
-    }
-
-    function cls(status) {
-        if (status === 'failed') { return 'off'; }
-        if (status === 'success' || status === 'ready') { return 'ok'; }
-        return 'warn';
-    }
-
-    function render(items) {
-        var byDevice = {};
-
-        items.forEach(function (it) { byDevice[it.device_id] = it; });
-
-        cells.forEach(function (cell) {
-            var id = cell.getAttribute('data-device');
-            var it = byDevice[id];
-
-            if (!it) {
-                cell.textContent = '';
-                return;
-            }
-
-            var span = document.createElement('span');
-            span.className = 'pill ' + cls(it.status);
-            span.style.fontSize = '11.5px';
-            span.textContent = label(it.action, it.status, it.message, it.version);
-            cell.textContent = '';
-            cell.appendChild(span);
-        });
-    }
-
-    function poll() {
-        fetch('/devices/command-status', { credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-                render(data.items || []);
-
-                // 还有进行中的就继续问，都结束了就停下
-                if ((data.active || 0) > 0) {
-                    timer = setTimeout(poll, 2000);
-                } else {
-                    timer = null;
-                }
-            })
-            .catch(function () {
-                timer = setTimeout(poll, 5000);
-            });
-    }
-
-    // 首次进来先问一次：页面刷新后可能正有操作在跑
-    poll();
-
-    // 点「更新」后立刻开始轮询，不用等下一次页面刷新
-    document.querySelectorAll('form[action$="/upgrade"]').forEach(function (f) {
-        f.addEventListener('submit', function () {
-            if (timer === null) { timer = setTimeout(poll, 800); }
-        });
-    });
-
-    window.addEventListener('beforeunload', function () {
-        if (timer) { clearTimeout(timer); }
-    });
-})();
-</script>
 {{end}}

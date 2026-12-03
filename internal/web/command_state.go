@@ -25,11 +25,21 @@ const (
 	cmdFailed  = "failed"  // 执行失败
 )
 
+// commandTimeout 是一条指令等多久算没回应。
+//
+// 设备可能在中途断电、进程被杀、网络断掉——那样它既不会回报成功
+// 也不会回报失败，状态会一直停在「正在下载」。超过这个时间就认定
+// 它没回应，让用户看到结论而不是无限等待。
+const commandTimeout = 60 * time.Second
+
 // commandTTL 是状态保留时长。
 //
 // 成功后保留一段时间让用户看到结果，然后自然消失；
 // 太久了这条记录会一直挂在那儿，看起来像还在进行。
 const commandTTL = 3 * time.Minute
+
+// 指令类型。
+const actionUninstall = "uninstall"
 
 // CommandState 是一台设备当前的指令状态。
 type CommandState struct {
@@ -44,10 +54,19 @@ type CommandState struct {
 
 // Done 表示这次操作已经结束（无论成败）。
 //
-// success 不算结束：那一步只说明新文件放好了、进程正要退出，
-// 设备还没重新连上来。真正结束是 ready 或 failed。
+// 更新要等到设备带着新版本重新连上（ready）才算完；卸载不用——
+// 那台机器上的程序已经被删掉，不会再有下一次心跳来告诉我们什么。
 func (c *CommandState) Done() bool {
+	if c.Action == actionUninstall {
+		return c.Status == cmdSuccess || c.Status == cmdFailed
+	}
+
 	return c.Status == cmdReady || c.Status == cmdFailed
+}
+
+// Expired 表示这条指令等太久了，设备多半已经没反应。
+func (c *CommandState) Expired() bool {
+	return !c.Done() && time.Since(c.Updated) > commandTimeout
 }
 
 // commandBoard 记录每台设备当前的指令状态。
@@ -100,6 +119,16 @@ func (b *commandBoard) get(deviceID int64) *CommandState {
 		return nil
 	}
 
+	if cur.Expired() {
+		cur.Status = cmdFailed
+
+		if cur.Message == "" {
+			cur.Message = "设备没有回应"
+		}
+
+		cur.Updated = time.Now()
+	}
+
 	// 返回副本：调用方在模板里读，不该看到并发改写
 	copied := *cur
 
@@ -118,6 +147,17 @@ func (b *commandBoard) active() map[int64]*CommandState {
 			delete(b.state, id)
 
 			continue
+		}
+
+		// 等太久了：就地收尾，别让页面一直转「正在更新」
+		if cur.Expired() {
+			cur.Status = cmdFailed
+
+			if cur.Message == "" || cur.Message == "正在下载新版本" || cur.Message == "正在卸载" {
+				cur.Message = "设备没有回应"
+			}
+
+			cur.Updated = time.Now()
 		}
 
 		copied := *cur
