@@ -197,6 +197,8 @@ func (s *Server) routes() {
 	// 客户端协议：设备主动连控制台，同样不走会话认证
 	s.mux.HandleFunc("POST /api/agent/pair", s.handleAgentPair)
 	s.mux.HandleFunc("POST /api/agent/heartbeat", s.handleAgentHeartbeat)
+	// 设备事件流：面板主动下发指令的通道
+	s.mux.HandleFunc("GET /api/agent/events", s.agentEvents)
 
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。

@@ -211,13 +211,27 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 在线设备直接下发指令：它的程序就在那儿，没理由让用户复制命令。
+	dev, _ := s.devices.Find(r.Context(), id)
+	if s.publishCommand(id, "update", map[string]any{
+		"version":      s.version,
+		"download_url": s.publicURL(r) + "/dl/" + agentTarget(dev),
+	}) {
+		setFlash(w, flashOK, "已通知设备更新到 "+s.version+"，完成后会自动重连")
+
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+
+		return
+	}
+
+	// 不在线：事件流没建立，只能给命令
 	base := s.publicURL(r)
 	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base + " --upgrade"
 
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "接下来：在那台机器上执行，更新到新版本")
-	q.Set("hint", "执行后会换成新版本，已绑定的隧道和配置都不受影响，也不用重新添加设备。")
+	q.Set("title", "设备当前不在线，需要在那台机器上执行")
+	q.Set("hint", "设备连不上面板，无法直接下发指令。执行这条命令会换成新版本，已绑定的隧道不受影响。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
@@ -259,14 +273,23 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 在线设备直接下发：换身份只是改本地状态文件，不需要重装程序
+	if s.publishCommand(id, "rebind", map[string]any{"token": token}) {
+		setFlash(w, flashOK, "已通知设备重新绑定，几秒内会以新身份连上")
+
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+
+		return
+	}
+
 	base := s.publicURL(r)
 	cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base +
 		" --token=" + token + " --rebind"
 
 	q := url.Values{}
 	q.Set("cmd", cmd)
-	q.Set("title", "接下来：在那台机器上执行，重新绑定")
-	q.Set("hint", "执行后这台机器会换一个身份重新连上。程序不用重新下载，已建的隧道需要重新分配给它。")
+	q.Set("title", "设备当前不在线，需要在那台机器上执行")
+	q.Set("hint", "设备连不上面板，无法直接下发指令。执行后这台机器会换一个身份重新连上，程序不用重新下载。")
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
@@ -319,3 +342,20 @@ func (s *Server) deviceLimit(r *http.Request) int {
 }
 
 
+
+// agentTarget 由设备上报的平台推出下载路径的 {os}/{arch}。
+//
+// 设备在注册时上报的是 "linux/amd64" 这种形式；缺信息时按 linux/amd64 兜底，
+// 面板分发的默认产物就是这个。
+func agentTarget(dev *store.Device) string {
+	if dev == nil || dev.Platform == "" {
+		return "linux/amd64"
+	}
+
+	parts := strings.SplitN(dev.Platform, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "linux/amd64"
+	}
+
+	return parts[0] + "/" + parts[1]
+}

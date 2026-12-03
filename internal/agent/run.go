@@ -1,6 +1,9 @@
 package agent
 
 import (
+	"encoding/json"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"context"
 	"errors"
 	"fmt"
@@ -108,6 +111,53 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 	return loop(ctx, client, stateStore, state, &rt, log)
 }
 
+// handleEvent 处理面板推过来的一条事件。
+//
+// 这里只做「马上能做」的事：刷新配置、换身份。
+// 换版本需要替换正在运行的程序，交给上层重新执行自己，见 handleUpdate。
+func handleEvent(ctx context.Context, client *Client, stateStore *StateStore,
+	state *State, rt *runner, ev hub.Event, log *slog.Logger) bool {
+	switch ev.Type {
+	case hub.TypeRefresh:
+		log.Info("收到配置变更通知，立即拉取")
+		_ = beat(ctx, client, stateStore, state, rt, log)
+
+	case hub.TypeCommand:
+		var cmd struct {
+			Action      string `json:"action"`
+			Version     string `json:"version"`
+			DownloadURL string `json:"download_url"`
+			Token       string `json:"token"`
+		}
+
+		if err := json.Unmarshal(ev.Data, &cmd); err != nil {
+			log.Warn("指令格式错误", "err", err)
+
+			return false
+		}
+
+		switch cmd.Action {
+		case "update":
+			log.Info("收到更新指令", "version", cmd.Version)
+			return handleUpdate(cmd.Version, cmd.DownloadURL, log)
+
+		case "rebind":
+			log.Info("收到重新绑定指令")
+			return handleRebind(ctx, client, stateStore, state, cmd.Token, log)
+
+		case "restart":
+			log.Info("收到重启指令")
+			rt.stop()
+			_ = beat(ctx, client, stateStore, state, rt, log)
+
+		default:
+			log.Warn("未知指令", "action", cmd.Action)
+		}
+	}
+
+	return false
+}
+
 // loop 是客户端的主要运行循环。
 func loop(
 	ctx context.Context,
@@ -120,12 +170,27 @@ func loop(
 	ticker := time.NewTicker(HeartbeatInterval)
 	defer ticker.Stop()
 
+	// 事件流：面板要下发指令时走这条，不用等下一次心跳
+	events := client.Events(ctx, state.Token)
+
 	failures := 0
 
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+
+		case ev, ok := <-events:
+			if !ok {
+				continue
+			}
+
+			// handleEvent 返回 true 表示「程序已被替换，我该退出了」
+			if handleEvent(ctx, client, stateStore, state, rt, ev, log) {
+				log.Info("程序已更新，退出等待重启")
+
+				return nil
+			}
 
 		case <-ticker.C:
 			err := beat(ctx, client, stateStore, state, rt, log)
