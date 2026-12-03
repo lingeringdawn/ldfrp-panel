@@ -188,10 +188,10 @@ func loop(
 				continue
 			}
 
-			// handleEvent 返回 true 表示「程序已被替换，我该退出了」
+			// 返回 true 表示「本进程该退出了」：更新是换了程序，
+			// 卸载是连服务和数据一起删掉了。两者都退出，但日志不一样——
+			// 卸载之后不会再有「重新拉起」这一步。
 			if handleEvent(ctx, client, stateStore, state, rt, ev, log) {
-				log.Info("程序已更新，退出等待重启")
-
 				return nil
 			}
 
