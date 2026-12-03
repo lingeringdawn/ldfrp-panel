@@ -67,9 +67,26 @@ func RunInit(in io.Reader, out io.Writer) (*InitOptions, error) {
 	fmt.Fprintln(out, "面板的访问域名。公网访问必须配，浏览器要有公信证书才不会报警。")
 	fmt.Fprintln(out, "留空表示先只在本机/内网用，之后可以回来改这个文件，或者在面板里补。")
 
+	ip := detectPublicIP()
+	if ip != "" {
+		fmt.Fprintf(out, "这台机器的公网地址看起来是 %s。\n", ip)
+		fmt.Fprintf(out, "申请证书前，先把域名的 A 记录指向它：%s → %s\n", "你的域名", ip)
+	} else {
+		fmt.Fprintln(out, "申请证书前，先把域名的 A 记录指向这台机器的公网地址。")
+	}
+
+	fmt.Fprintln(out, "这一步不能省：Let's Encrypt 要从外面访问这个域名的 80 端口来确认")
+	fmt.Fprintln(out, "域名归你所有。解析没生效的话，证书申请会直接失败。")
+
 	f.Domain = normalizeDomain(ask(r, out, "域名（如 panel.example.com）", ""))
 
 	if f.Domain != "" {
+		if ip != "" {
+			fmt.Fprintf(out, "\n  确认 %s 已经指向 %s，并且 80 端口对公网开放。\n", f.Domain, ip)
+		} else {
+			fmt.Fprintf(out, "\n  确认 %s 已经指向这台机器，并且 80 端口对公网开放。\n", f.Domain)
+		}
+
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "邮箱可以留空。填了，CA 在续期失败或政策变更时会发邮件；")
 		fmt.Fprintln(out, "不填也不影响签发，到期由面板自己在自检里提醒。")

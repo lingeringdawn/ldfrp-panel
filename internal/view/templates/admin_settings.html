@@ -153,6 +153,11 @@
           面板算出 Let's Encrypt 要的 DNS 记录，你去服务商加一条，回来点验证。
           签发的是 <code>*.{{.Suffix}}</code>，这台节点之后新建的隧道不用再签。每 90 天重新验证一次。
         </p>
+        <p class="hint" style="margin:0 0 8px">
+          顺便确认一下：<code>*.{{.Suffix}}</code> 的泛解析要指向这台节点，
+          访问者才到得了。这台节点的隧道域名形如
+          <code>abc.{{.Suffix}}</code>。
+        </p>
         <form method="post" action="/admin/tunnel-cert/start" class="form">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <input type="hidden" name="node_id" value="{{.NodeID}}">
