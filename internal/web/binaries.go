@@ -29,7 +29,7 @@ import (
 type binaryStore struct {
 	dir     string
 	version string
-	// source 是回源模板，可由 --node-source-url 覆盖
+	// source 是回源模板，可在配置文件的 node_source_url 里覆盖
 	source string
 	log    *slog.Logger
 

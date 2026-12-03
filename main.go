@@ -201,15 +201,19 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 		hosts = append(hosts, cfg.Domain)
 	}
 
-	if cfg.Domain == "" || cfg.ACMEEmail == "" {
+	// 域名是硬条件：没有域名就申请不到公信证书，面板只能跑 HTTP。
+	// 邮箱不是——它只用于接收 CA 的通知，到期提醒由面板自己的自检
+	// 负责，所以留空也能签发。
+	if cfg.Domain == "" {
 		// 没有域名或邮箱就走纯 HTTP。
 		//
 		// 这里刻意不再自签：自签证书浏览器不认，访问者要先装一张根证书
 		// 才能进门，对「把面板地址发给别人」这种用法是硬伤。宁可只跑
 		// HTTP，也不给一个必然报警的 HTTPS。
 		log.Warn("控制台只提供 HTTP 访问",
-			"原因", "没有同时配置域名与 ACME 邮箱",
-			"要启用 HTTPS", "启动时加 --domain=你的域名 --acme-email=你的邮箱")
+			"原因", "没有配置面板域名",
+			"影响", "公网访问会不安全，浏览器也会提示",
+			"怎么配", "在配置文件的 domain 里填上，或者跑 ldfrpd init 重新引导")
 
 		return nil, nil
 	}

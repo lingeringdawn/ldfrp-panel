@@ -329,7 +329,7 @@ func (s *Server) nodeLocalSave(w http.ResponseWriter, r *http.Request) {
 }
 // panelHostForNode 返回面板自己的访问域名，供入口分流用。
 //
-// 用 --domain 配的那个；没配就返回空，此时入口会把所有请求都当面板
+// 用配置文件里 domain 那个；没配就返回空，此时入口会把所有请求都当面板
 // 处理——那不对，所以空值时不启用面板转发，节点只做节点的事。
 func (s *Server) panelHostForNode() string {
 	if s.cfg == nil {

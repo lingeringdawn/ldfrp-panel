@@ -157,9 +157,9 @@
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <input type="hidden" name="node_id" value="{{.NodeID}}">
           <label class="field">
-            <span>邮箱</span>
-            <input name="acme_email" type="email" value="{{$.ACMEETail}}" placeholder="you@example.com" required>
-            <em class="hint">CA 用它通知到期，不会公开</em>
+            <span>邮箱<span class="opt">（可留空）</span></span>
+            <input name="acme_email" type="email" value="{{$.ACMEETail}}" placeholder="you@example.com">
+            <em class="hint">填了，CA 在续期失败时会发邮件；不填也能签发，到期由面板自检提醒</em>
           </label>
           <button class="btn primary" type="submit">申请证书</button>
         </form>

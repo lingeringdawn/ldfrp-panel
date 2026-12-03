@@ -213,11 +213,10 @@ func Load(args []string) (*Config, error) {
 		httpAddr  = fs.String("http", envOr("LDFRP_HTTP_ADDR", ":80"), "统一 HTTP 入口（空表示不监听）")
 		httpsAddr = fs.String("https", envOr("LDFRP_HTTPS_ADDR", ":443"), "统一 HTTPS 入口（空表示不监听）")
 		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
-		domain    = fs.String("domain", envOr("LDFRP_DOMAIN", ""), "面板域名，用于自动证书")
-		acmeEmail = fs.String("acme-email", envOr("LDFRP_ACME_EMAIL", ""), "ACME 注册邮箱")
-		acmeCA    = fs.String("acme-ca", envOr("LDFRP_ACME_CA", ""), "ACME 目录地址")
-		acmeStage = fs.Bool("acme-staging", envBool("LDFRP_ACME_STAGING"), "使用 ACME 测试环境")
-		confPath  = fs.String("config", envOr("LDFRP_CONFIG", ""), "配置文件路径")
+		// 域名、ACME 邮箱、隧道后缀、下载源都不再是启动参数：
+		// 它们属于「这套部署的具体情况」，写在配置文件里，由首次启动的
+		// 交互引导问一遍。命令行只留「没有它就跑不起来」的那几个。
+		confPath = fs.String("config", envOr("LDFRP_CONFIG", ""), "配置文件路径")
 		insecure  = fs.Bool("insecure", envBool("LDFRP_INSECURE"), "使用明文 HTTP（仅调试）")
 		demo      = fs.Bool("demo", envBool("LDFRP_DEMO"), "只启动界面，不加载 frps")
 
@@ -241,8 +240,6 @@ func Load(args []string) (*Config, error) {
 		entryHTTP  = fs.Int("entry-http-port", envInt("LDFRP_ENTRY_HTTP_PORT", -1), "节点 HTTP 入口端口")
 		entryHTTPS = fs.Int("entry-https-port", envInt("LDFRP_ENTRY_HTTPS_PORT", -1), "节点 HTTPS 入口端口")
 
-		nodeSrcURL = fs.String("node-source-url", envOr("LDFRP_NODE_SOURCE_URL", ""), "节点二进制发布源模板")
-		tunnelDom  = fs.String("tunnel-domain", envOr("LDFRP_TUNNEL_DOMAIN", ""), "隧道域名后缀")
 	)
 
 	if err := fs.Parse(args); err != nil {
@@ -266,10 +263,6 @@ func Load(args []string) (*Config, error) {
 		HTTPAddr:  strings.TrimSpace(*httpAddr),
 		HTTPSAddr: strings.TrimSpace(*httpsAddr),
 		DataDir:   strings.TrimSpace(*dataDir),
-		Domain:    strings.TrimSpace(*domain),
-		ACMEEmail: strings.TrimSpace(*acmeEmail),
-		ACMECA:    strings.TrimSpace(*acmeCA),
-		ACMEStaging: *acmeStage,
 		Insecure:  *insecure,
 		Demo:      *demo,
 
@@ -292,8 +285,7 @@ func Load(args []string) (*Config, error) {
 		EntryHTTPPort:  *entryHTTP,
 		EntryHTTPSPort: *entryHTTPS,
 
-		TunnelDomain:  strings.TrimSpace(*tunnelDom),
-		NodeSourceURL: strings.TrimSpace(*nodeSrcURL),
+		NodeSourceURL: fileNodeSourceURL(fileCfg),
 	}
 
 	// 配置文件里的值只在命令行没显式指定时生效
@@ -320,7 +312,7 @@ func Load(args []string) (*Config, error) {
 	}
 
 
-	// --domain 有两种用法，分开看：
+	// 面板的访问域名有两种用法，分开看：
 	//
 	//   只给域名          面板在反向代理/入口后面，自己不终止 TLS。
 	//                     域名只用于告诉入口「哪个 Host 该转给面板」。
@@ -353,4 +345,16 @@ func envBool(key string) bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
 
 	return v == "1" || v == "true" || v == "yes"
+}
+
+// fileNodeSourceURL 从配置文件里取下载源地址。
+//
+// 它不是启动参数：下载源属于「这套部署的具体情况」，由首次启动的
+// 交互引导问一遍，之后改配置文件即可。
+func fileNodeSourceURL(f *File) string {
+	if f == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(f.NodeSourceURL)
 }

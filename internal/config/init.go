@@ -57,28 +57,34 @@ func RunInit(in io.Reader, out io.Writer) (*InitOptions, error) {
 	fmt.Fprintln(out, "控制台监听地址。默认 8443 端口，不需要 root 权限。")
 	f.Listen = ask(r, out, "监听地址", ":8443")
 
-	// ---- 域名 ----
+	// ---- 面板域名与证书 ----
+	//
+	// 面板是要在公网上给人打开的，那就必须有公信证书：浏览器不认的
+	// 地址没人会继续用，而「让每个访问者装一张根证书」根本不可能。
+	//
+	// 公信证书只有带域名才申请得到，所以域名是基础配置，不是可选项。
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "有域名吗？配了域名可以用 https://域名 访问，并自动申请证书。")
-	domain := ask(r, out, "域名（留空则用 IP 访问）", "")
+	fmt.Fprintln(out, "面板的访问域名。公网访问必须配，浏览器要有公信证书才不会报警。")
+	fmt.Fprintln(out, "留空表示先只在本机/内网用，之后可以回来改这个文件，或者在面板里补。")
 
-	if domain != "" {
-		f.Domain = normalizeDomain(domain)
+	f.Domain = normalizeDomain(ask(r, out, "域名（如 panel.example.com）", ""))
 
+	if f.Domain != "" {
 		fmt.Fprintln(out)
-		fmt.Fprintln(out, "证书通过 Let's Encrypt 自动申请，需要填一个邮箱接收到期提醒。")
-
-		f.ACMEEmail = ask(r, out, "邮箱", "")
-
-		if f.ACMEEmail == "" {
-			fmt.Fprintln(out, "  没填邮箱，将使用自签证书（浏览器会提示不受信任）。")
-		}
+		fmt.Fprintln(out, "邮箱可以留空。填了，CA 在续期失败或政策变更时会发邮件；")
+		fmt.Fprintln(out, "不填也不影响签发，到期由面板自己在自检里提醒。")
+		f.ACMEEmail = ask(r, out, "邮箱（可留空）", "")
 	} else {
-		fmt.Fprintln(out, "  将使用自签证书，浏览器首次访问会提示不受信任。")
-		fmt.Fprintln(out, "  根证书的路径会在启动时打印出来，导入系统后即为绿锁。")
+		fmt.Fprintln(out, "  没有域名就申请不到公信证书，面板只能提供 HTTP。")
+		fmt.Fprintln(out, "  内网自用可以，公网开放不行。")
 	}
 
 	// ---- 数据目录 ----
+	//
+	// 这里为止就是「能跑起来」所需的全部。
+	//
+	// 隧道域名后缀、隧道证书、二进制下载源都不问：它们属于部署成型
+	// 之后再定的事，全在面板里配，配完立刻生效，不用回来改文件重启。
 	home, _ := os.UserHomeDir()
 	defData := filepath.Join(home, ".ldfrp")
 
@@ -154,9 +160,18 @@ func printNextSteps(out io.Writer, f *File, path string) {
 	} else {
 		fmt.Fprintf(out, "  直接运行  %s --config %s\n", exe, path)
 
-		if f.Domain != "" && f.ACMEEmail != "" {
-			fmt.Fprintln(out, "            首次访问时会自动申请证书，需要 80 端口可达")
+		if f.Domain != "" {
+			fmt.Fprintln(out, "            首次访问会自动申请证书：80 端口要能被 Let's Encrypt 访问到")
+		} else {
+			fmt.Fprintln(out, "            没有域名就没有公信证书，面板只能提供 HTTP")
+			fmt.Fprintln(out, "            公网开放前把 domain 和 acme_email 填上，或者重跑 init")
 		}
+
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, "  第一次打开面板用启动日志里打印的密码登录，或者在启动时加 --admin-password 指定。")
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, "  剩下的都在面板里配：隧道域名后缀在「节点」页按节点填，")
+		fmt.Fprintln(out, "  隧道证书在「设置 → 隧道证书」里申请，配完立刻生效。")
 	}
 
 	if os.Geteuid() == 0 && dirExists("/run/systemd/system") {

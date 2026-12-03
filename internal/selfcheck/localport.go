@@ -81,7 +81,7 @@ func checkLocalPortConflict(r *diag.Report, cfg PanelConfig) {
 	r.Fail("local-port", "面板和本机节点的端口",
 		"有端口被两边同时占用："+strings.Join(conflicts, "；"),
 		"同一个端口只能被一个进程监听，节点会起不来",
-		"解法一：给面板配 --domain，让本机节点的入口兼做反向代理，按域名分流",
+		"解法一：在配置文件里给面板配 domain，让本机节点的入口兼做反向代理，按域名分流",
 		"解法二：在「节点」页的本机节点里换入口端口，或者把面板的 --listen / --http / --https 挪到别的端口",
 		"对外服务的入口建议留在 80 / 443：换成非标准端口后，隧道的访问地址要带上端口号")
 }

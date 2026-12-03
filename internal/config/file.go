@@ -24,6 +24,9 @@ type File struct {
 	ACMEStaging   bool   `toml:"acme_staging"`
 	Insecure      bool   `toml:"insecure"`
 
+	// 隧道域名后缀。多节点时以各节点自己的设置为准，这里只是默认值。
+	TunnelDomain string `toml:"tunnel_domain"`
+
 	// 节点
 	NodeSourceURL string `toml:"node_source_url"`
 
@@ -100,25 +103,28 @@ func applyFile(cfg *Config, f *File, flags map[string]bool) {
 		cfg.DataDir = f.DataDir
 	}
 
-	if !flags["domain"] && f.Domain != "" {
+	// 域名、邮箱、隧道后缀、下载源只从配置文件来，命令行没有对应的参数
+	if f.Domain != "" {
 		cfg.Domain = f.Domain
 	}
 
-	if !flags["acme-email"] && f.ACMEEmail != "" {
+	if f.ACMEEmail != "" {
 		cfg.ACMEEmail = f.ACMEEmail
 	}
 
-	if !flags["acme-staging"] && f.ACMEStaging {
+	if f.ACMEStaging {
 		cfg.ACMEStaging = true
+	}
+
+	if f.TunnelDomain != "" {
+		cfg.TunnelDomain = f.TunnelDomain
 	}
 
 	if !flags["insecure"] && f.Insecure {
 		cfg.Insecure = true
 	}
 
-	if !flags["node-source-url"] && f.NodeSourceURL != "" {
-		cfg.NodeSourceURL = f.NodeSourceURL
-	}
+
 
 	if !flags["mode"] && f.Mode != "" {
 		cfg.Mode = f.Mode

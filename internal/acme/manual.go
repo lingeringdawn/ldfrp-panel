@@ -62,6 +62,7 @@ type PendingTXT struct {
 type DNSIssuer struct {
 	client   *acme.Client
 	cacheDir string
+	email    string
 
 	mu      sync.Mutex
 	pending *PendingTXT
@@ -87,6 +88,7 @@ func NewDNSIssuer(cacheDir, email, caURL string) (*DNSIssuer, error) {
 			DirectoryURL: caURL,
 		},
 		cacheDir: cacheDir,
+		email:    strings.TrimSpace(email),
 	}, nil
 }
 
@@ -128,7 +130,15 @@ func loadOrCreateAccountKey(path string) (*ecdsa.PrivateKey, error) {
 
 // ensureAccount 注册（或复用）ACME 账户。
 func (d *DNSIssuer) ensureAccount(ctx context.Context) error {
-	_, err := d.client.Register(ctx, &acme.Account{}, func(string) bool { return true })
+	// 邮箱可选：不填也能签发和续期，只是 CA 没法在出问题时通知你。
+	// 到期提醒由面板自己的自检负责，所以不依赖这一项。
+	acct := &acme.Account{}
+
+	if d.email != "" {
+		acct.Contact = []string{"mailto:" + d.email}
+	}
+
+	_, err := d.client.Register(ctx, acct, func(string) bool { return true })
 	if err != nil && !errors.Is(err, acme.ErrAccountAlreadyExists) {
 		return err
 	}

@@ -42,7 +42,7 @@ func (s *Server) nodeScriptBody() string {
 // defaultSourceURL 是默认发布源模板。
 //
 // 用 GitHub Releases：最通用，不依赖任何特定基础设施；
-// 自建镜像只要改 --node-source-url 一处。
+// 自建镜像只要改配置文件里的 node_source_url 一处。
 const defaultSourceURL = "https://github.com/lingeringdawn/ldfrp-panel/releases/download/v{version}/ldfrpd-{os}-{arch}"
 
 // renderInstallScript 把版本与发布源填进脚本。

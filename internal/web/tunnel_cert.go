@@ -132,9 +132,10 @@ func (s *Server) tunnelCertStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 邮箱可选：只用于接收 CA 的通知，到期提醒由面板自己的自检负责。
 	email := strings.TrimSpace(r.PostFormValue("acme_email"))
-	if email == "" || !strings.Contains(email, "@") {
-		setFlash(w, flashErr, "需要一个邮箱地址：证书快到期时 CA 会往这里发提醒")
+	if email != "" && !strings.Contains(email, "@") {
+		setFlash(w, flashErr, "邮箱格式不对。留空也能申请，只是收不到 CA 的通知")
 		redirectSettings(w, r)
 
 		return
