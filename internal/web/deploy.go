@@ -16,27 +16,6 @@ import (
 // 选定后拼进命令里，脚本按参数下载——控制台不参与二进制分发，
 // 也就不受自身架构限制。
 
-// SourcePreset 是一个预设的部署源。
-type SourcePreset struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
-// 预设部署源。
-//
-// GitHub Releases 是默认：不依赖任何特定基础设施。
-// 其余是常见镜像形态，管理员可以按需增减。
-var sourcePresets = []SourcePreset{
-	{
-		Name: "GitHub Releases",
-		URL:  "https://github.com/lingeringdawn/ldfrp-panel/releases/download/v{version}/ldfrpd-{os}-{arch}",
-	},
-	{
-		Name: "GitHub（latest）",
-		URL:  "https://github.com/lingeringdawn/ldfrp-panel/releases/latest/download/ldfrpd-{os}-{arch}",
-	},
-}
-
 // archOptions 是页面上可选的目标架构。
 //
 // 空字符串表示「自动检测」：脚本用 uname -m 判断，
@@ -52,16 +31,18 @@ var archOptions = []struct {
 }
 
 // nodeDeployForm 是「添加节点」表单提交的内容。
+//
+// 程序一律由面板分发，所以这里没有下载源选项：
+// 面板第一次收到请求时回源一次，之后所有机器都从面板取。
 type nodeDeployForm struct {
-	Name   string
-	Arch   string
-	Source string
+	Name string
+	Arch string
 }
 
 // buildDeployCommand 拼出完整的部署命令。
 //
-// 架构和部署源都是可选的：留空时脚本自己判断 / 用控制台配置的默认源，
-// 所以最简单的命令只有 panel 和 token 两个参数。
+// 架构可选：留空时脚本自己判断。程序地址不用给——
+// 脚本默认就从面板的 /dl/ 端点取。
 func buildDeployCommand(panelURL, token string, f nodeDeployForm) string {
 	var b strings.Builder
 
@@ -75,11 +56,6 @@ func buildDeployCommand(panelURL, token string, f nodeDeployForm) string {
 	if f.Arch != "" {
 		b.WriteString(" --arch=")
 		b.WriteString(f.Arch)
-	}
-
-	if f.Source != "" {
-		b.WriteString(" --source=")
-		b.WriteString(quoteShell(f.Source))
 	}
 
 	return b.String()
@@ -115,9 +91,7 @@ func quoteShell(v string) string {
 // installPageData 是节点页需要的模板数据。
 func (s *Server) installPageData(r *http.Request) map[string]any {
 	return map[string]any{
-		"ArchOptions":   archOptions,
-		"SourcePresets": sourcePresets,
-		"DefaultSource": s.cfg.NodeSourceURL,
+		"ArchOptions": archOptions,
 	}
 }
 

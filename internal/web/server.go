@@ -98,6 +98,7 @@ func New(
 	s.binaries = &binaryStore{
 		dir:      filepath.Join(cfg.DataDir, "binaries"),
 		version:  version,
+		source:   cfg.NodeSourceURL,
 		log:      log,
 		inflight: make(map[string]*sync.WaitGroup),
 	}

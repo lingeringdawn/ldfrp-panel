@@ -83,9 +83,8 @@ func (s *Server) nodeTokenCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	form := nodeDeployForm{
-		Name:   name,
-		Arch:   strings.TrimSpace(r.PostFormValue("arch")),
-		Source: strings.TrimSpace(r.PostFormValue("source")),
+		Name: name,
+		Arch: strings.TrimSpace(r.PostFormValue("arch")),
 	}
 
 	// 校验架构取值，避免拼出脚本不认识的参数

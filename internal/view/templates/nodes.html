@@ -56,22 +56,7 @@
 {{end}}          </select>
           <em class="hint">不确定就留「自动检测」，装的时候会自己判断</em>
         </label>
-        <label class="field">
-          <span>从哪里拿程序</span>
-          <select name="source" id="source-preset" onchange="ldSourceChange()">
-            <option value="">面板分发（推荐）</option>
-            {{range .SourcePresets}}
-            <option value="{{.URL}}">{{.Name}}</option>
-{{end}}            <option value="__custom__">自定义地址…</option>
-          </select>
-        </label>
       </div>
-
-      <label class="field" id="source-custom" hidden>
-        <span>自定义下载地址</span>
-        <input name="source_custom" maxlength="512" placeholder="https://mirror.example.com/ldfrpd-{os}-{arch}">
-        <em class="hint">地址里的 {os}、{arch}、{version} 会自动替换成对应的系统和版本</em>
-      </label>
 
       <p class="hint" style="margin:0 0 8px">
         程序由面板统一分发：第一次装的时候面板会去下载一次并保存，之后所有机器都从面板取，不用各自连外网。
@@ -170,25 +155,4 @@
     节点会主动连回面板，不需要开放任何管理端口。
   </p>
 {{end}}</section>
-<script>
-function ldSourceChange() {
-    var sel = document.getElementById('source-preset');
-    document.getElementById('source-custom').hidden = sel.value !== '__custom__';
-}
-
-// 选了自定义源时，用输入框的值覆盖 select 的值
-document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('#add-node form');
-    if (!form) { return; }
-
-    form.addEventListener('submit', function () {
-        var sel = document.getElementById('source-preset');
-        var custom = form.querySelector('[name=source_custom]');
-
-        if (sel.value === '__custom__') {
-            sel.value = custom ? custom.value.trim() : '';
-        }
-    });
-});
-</script>
 {{end}}

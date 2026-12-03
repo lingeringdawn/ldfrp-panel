@@ -29,7 +29,9 @@ import (
 type binaryStore struct {
 	dir     string
 	version string
-	log     *slog.Logger
+	// source 是回源模板，可由 --node-source-url 覆盖
+	source string
+	log    *slog.Logger
 
 	mu       sync.Mutex
 	inflight map[string]*sync.WaitGroup
@@ -169,7 +171,7 @@ func (b *binaryStore) ensure(ctx context.Context, goos, arch string) (string, er
 func (b *binaryStore) fetch(ctx context.Context, goos, arch, path string) (string, error) {
 	var errs []string
 
-	for _, src := range binarySources(goos, arch, b.version) {
+	for _, src := range b.sources(goos, arch) {
 		if err := b.download(ctx, src, path); err != nil {
 			errs = append(errs, fmt.Sprintf("%s：%v", src, err))
 
@@ -241,12 +243,17 @@ func (b *binaryStore) download(ctx context.Context, url, path string) error {
 	return os.Rename(tmpName, path)
 }
 
-// binarySources 给出回源地址，官方的排前面。
+// sources 给出回源地址，官方地址排前面。
 //
-// 和安装脚本原来是同一组镜像：拿到的永远是同一个 Release 产物，
-// 只是换条路走。现在这段逻辑收进面板，装机的机器不需要再各自重试。
-func binarySources(goos, arch, version string) []string {
-	official := expandSource(defaultSourceURL, goos, arch, version)
+// 拿到的永远是同一个 Release 产物，只是换条路走。
+// 这段逻辑原来在安装脚本里，现在收进面板，装机的机器不需要再各自重试。
+func (b *binaryStore) sources(goos, arch string) []string {
+	tmpl := b.source
+	if tmpl == "" {
+		tmpl = defaultSourceURL
+	}
+
+	official := expandSource(tmpl, goos, arch, b.version)
 
 	return []string{
 		official,
