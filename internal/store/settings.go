@@ -177,17 +177,17 @@ var defaultSettings = map[string]string{
 	//
 	// 数据库里一律存 UTC，这里只决定「显示成几点」。
 	// 服务器可能在任何时区，跟着服务器走会让界面上的时间对不上管理员的表。
-	"site.timezone": "Asia/Shanghai",
+	"site.timezone": "UTC",
 
 	// 注册
 	"registration.enabled":       "1",
 	"registration.default_group": "default",
 	"registration.default_status": "pending",
 	// 首个注册用户直接成为管理员并立即启用
-	"registration.first_is_admin": "1",
 
 	// 隧道
 	"tunnel.domain_suffix":   "",
+	"tunnel.acme_email":      "",
 	"tunnel.subdomain_length": "6",
 	"tunnel.allowed_types":    "tcp,udp,http,https",
 	"tunnel.port_min":         "30000",

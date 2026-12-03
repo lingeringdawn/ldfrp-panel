@@ -220,6 +220,17 @@
                   <input name="allow_ports" value="{{.Node.AllowPorts}}" maxlength="255">
                 </label>
               </div>
+              <div class="row2">
+                <label class="field">
+                  <span>这台节点用的隧道域名后缀</span>
+                  <input name="domain_suffix" value="{{.Node.DomainSuffix}}" placeholder="node1.example.com" maxlength="191">
+                  <em class="hint">
+                    这台节点上的 HTTP / HTTPS 隧道会拿到 <code>*.后缀</code> 下的名字。
+                    多台节点各填自己的子域，比如 <code>node1.example.com</code> 和 <code>node2.example.com</code>，
+                    再把各自的泛解析指向各自的机器。留空表示这台节点只跑 TCP / UDP。
+                  </em>
+                </label>
+              </div>
               <div class="row3">
                 <label class="field">
                   <span>HTTP 对外端口<span class="opt">（0 = 不启用）</span></span>

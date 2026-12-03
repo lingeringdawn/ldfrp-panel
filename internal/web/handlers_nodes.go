@@ -157,6 +157,11 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		n.PublicIP = v
 	}
 
+	// 域名后缀跟着节点走：填了就更新，留空表示清掉（这台节点只跑 TCP/UDP）
+	if _, ok := r.PostForm["domain_suffix"]; ok {
+		n.DomainSuffix = store.NormalizeDomain(r.PostFormValue("domain_suffix"))
+	}
+
 	// Update 会把 config_version 加一，节点下次心跳就会拿到新配置
 	if err := s.nodes.Update(ctx, n); err != nil {
 		s.log.Error("更新节点失败", "err", err)

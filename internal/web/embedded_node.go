@@ -99,12 +99,22 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 		return err
 	}
 
-	cert, err := s.nodeCertificate(ctx)
+	cert, err := s.nodeCertificate(ctx, n)
 	if err != nil {
 		log.Warn("本机节点取证书失败，先不启用入口 TLS", "err", err)
 	}
 
 	rt := node.NewRuntime(ctx, log)
+
+	// 让入口顺带转发面板：面板和节点在同一台机器时要抢 80 / 443，
+	// 让入口兼任反向代理后只有一个进程占这两个端口。
+	//
+	// 只在面板自己配了域名时才启用：域名是空的时候入口没法区分
+	// 「这是访问面板」还是「这是访问某条隧道」，一律当成面板会把
+	// 隧道流量全吃掉。
+	if host := s.panelHostForNode(); host != "" {
+		rt.SetPanel(host, s.Handler())
+	}
 
 	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {
 		rt.Stop()
@@ -161,7 +171,7 @@ func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
 		return
 	}
 
-	cert, err := s.nodeCertificate(ctx)
+	cert, err := s.nodeCertificate(ctx, n)
 	if err != nil {
 		log.Warn("本机节点取证书失败", "err", err)
 	}
@@ -316,4 +326,15 @@ func (s *Server) nodeLocalSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/nodes", http.StatusSeeOther)
+}
+// panelHostForNode 返回面板自己的访问域名，供入口分流用。
+//
+// 用 --domain 配的那个；没配就返回空，此时入口会把所有请求都当面板
+// 处理——那不对，所以空值时不启用面板转发，节点只做节点的事。
+func (s *Server) panelHostForNode() string {
+	if s.cfg == nil {
+		return ""
+	}
+
+	return store.NormalizeDomain(s.cfg.Domain)
 }

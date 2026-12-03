@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"strconv"
 	"sync"
 
@@ -71,7 +72,8 @@ func (e *entry) stop() {
 	e.gw = nil
 }
 
-func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certificate, spec *Spec, log *slog.Logger) error {
+func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certificate, spec *Spec,
+	panelHost string, panelHandler http.Handler, log *slog.Logger) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -110,6 +112,12 @@ func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certific
 		// 节点没有数据库，全部转给 frps 由它判断域名是否存在
 		Lookup: nil,
 		Log:    log,
+
+		// 面板和节点同机时，由入口兼任反向代理：
+		// Host 是面板域名就转给面板，其余照旧转给 frps。
+		// 这样 80 / 443 只有一个进程在占。
+		PanelHost:    panelHost,
+		PanelHandler: panelHandler,
 	})
 
 	if err != nil {

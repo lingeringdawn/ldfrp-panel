@@ -19,7 +19,7 @@ import (
 // 北京的管理员会看到差八小时的时间，排查时容易误判成数据是旧的。
 
 // DefaultTimezone 是设置缺失或写错时的兜底时区。
-const DefaultTimezone = "Asia/Shanghai"
+const DefaultTimezone = "UTC"
 
 // zones 缓存已经解析过的时区。
 //

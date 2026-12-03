@@ -70,6 +70,7 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 			"ID":     n.ID,
 			"Name":   n.Name,
 			"Types":  typeLabels(n.Types()),
+			"Suffix": store.NormalizeDomain(n.DomainSuffix),
 			"HTTP":   n.VhostHTTPPort > 0,
 			"HTTPS":  n.VhostHTTPSPort > 0,
 		})
@@ -128,7 +129,28 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 	d["Count"] = len(list)
 	d["Limit"] = user.TunnelLimit
 	d["CanCreate"] = user.CanCreateTunnel(len(list))
+	// 页面提示用：把各节点的后缀带上，让用户知道哪个节点用哪个域名
+	suffixByNode := map[int64]string{}
+
+	for _, n := range nodes {
+		suffixByNode[n.ID] = store.NormalizeDomain(n.DomainSuffix)
+	}
+
+	d["SuffixByNode"] = suffixByNode
 	d["DomainSuffix"] = s.settings.Get("tunnel.domain_suffix")
+
+	// 只要有一台节点配了后缀，HTTP/HTTPS 隧道就有地方可去
+	hasSuffix := false
+
+	for _, n := range nodes {
+		if store.NormalizeDomain(n.DomainSuffix) != "" {
+			hasSuffix = true
+
+			break
+		}
+	}
+
+	d["HasAnySuffix"] = hasSuffix
 	d["Approved"] = user.Active()
 
 	d["HasDevice"] = len(devices) > 0
@@ -454,7 +476,10 @@ func (s *Server) assignEndpoint(ctx context.Context, r *http.Request, user *stor
 	}
 
 	domain := store.NormalizeDomain(r.PostFormValue("domain"))
-	suffix := store.NormalizeDomain(s.settings.Get("tunnel.domain_suffix"))
+
+	// 后缀跟着节点走：每台节点可以有自己的一套域名。
+	// 用全局设置会串台——域名解析在 DNS 层，它不知道隧道建在哪台机器上。
+	suffix := store.NormalizeDomain(node.DomainSuffix)
 
 	if domain == "" {
 		if suffix == "" {

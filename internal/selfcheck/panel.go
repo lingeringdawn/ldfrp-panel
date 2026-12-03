@@ -34,6 +34,17 @@ type PanelConfig struct {
 	HTTPSAddr    string
 	PublicURL    string
 	TunnelDomain string
+
+	// 隧道证书状态。没有证书时 CertHas 为假。
+	CertHas      bool
+	CertNotAfter string
+	CertDaysLeft int
+
+	// 本机节点：启用时检查它和面板自己的端口有没有重叠
+	LocalNodeEnabled bool
+	LocalEntryHTTP   int
+	LocalEntryHTTPS  int
+	LocalBindPort    int
 }
 
 // RunPanel 跑一遍控制台侧的自检。
@@ -42,6 +53,7 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 
 	checkDataDir(r, o.Config)
 	checkCert(r, o.Config)
+	checkLocalPorts(r, o.Config)
 	checkTunnelDomain(r, o.Config)
 	checkNodes(ctx, r, o)
 	// 端口探测放在节点检查之后：先让用户知道节点在不在线，
@@ -120,7 +132,7 @@ func checkTunnelDomain(r *diag.Report, cfg PanelConfig) {
 	if cfg.TunnelDomain == "" {
 		r.Warn("tunnel-domain", "隧道域名",
 			"还没设置隧道用的域名",
-			"之后建 HTTP / HTTPS 隧道时得手动想一个域名，也没法自动配好证书",
+			"之后建 HTTP / HTTPS 隧道时得手动想一个域名，也没法配证书",
 			"去「设置」页填上，比如 frp.你的域名.com",
 			"这个域名需要解析到节点的公网地址，否则访问无法到达")
 
@@ -128,6 +140,43 @@ func checkTunnelDomain(r *diag.Report, cfg PanelConfig) {
 	}
 
 	r.OKCheck("tunnel-domain", "隧道域名", cfg.TunnelDomain)
+
+	checkTunnelCert(r, cfg)
+}
+
+// checkTunnelCert 检查隧道证书。
+//
+// 隧道域名必须给访问者一张浏览器天然信任的证书。自签的证书浏览器不认，
+// 每个访问者都要先往自己机器里装根证书——把地址发给别人时没法这么要求。
+func checkTunnelCert(r *diag.Report, cfg PanelConfig) {
+	if !cfg.CertHas {
+		r.Fail("tunnel-cert", "隧道证书",
+			"还没有证书",
+			"没有证书时 HTTP / HTTPS 隧道建不了：访问者会看到证书错误",
+			"去「设置」页的「隧道证书」里申请：面板会算出一条 DNS 记录，你去服务商加上即可")
+
+		return
+	}
+
+	suffix := strings.TrimPrefix(strings.TrimPrefix(cfg.TunnelDomain, "*."), ".")
+
+	switch {
+	case cfg.CertDaysLeft <= 0:
+		r.Fail("tunnel-cert", "隧道证书",
+			fmt.Sprintf("证书 %s 已经过期", cfg.CertNotAfter),
+			"访问隧道会看到证书错误，HTTPS 隧道实际上不可用",
+			"去「设置」页的「隧道证书」里重新验证一次")
+
+	case cfg.CertDaysLeft <= 30:
+		r.Warn("tunnel-cert", "隧道证书",
+			fmt.Sprintf("证书 %s 到期，还有 %d 天", cfg.CertNotAfter, cfg.CertDaysLeft),
+			"泛域名证书只能用 DNS 验证续期，到期后访问会报证书错误",
+			"趁现在去「设置」页的「隧道证书」里重新验证一次")
+
+	default:
+		r.OKCheck("tunnel-cert", "隧道证书",
+			fmt.Sprintf("有效期到 %s（还有 %d 天），覆盖 *.%s", cfg.CertNotAfter, cfg.CertDaysLeft, suffix))
+	}
 }
 
 // checkNodes 检查节点健康状况。
@@ -192,59 +241,77 @@ func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 // 但域名解析到别的地方（比如 CDN，或者干脆还没配 DNS），
 // 用户访问自然是连不上。
 func checkTunnelDNS(ctx context.Context, r *diag.Report, o PanelOptions) {
-	if o.Config.TunnelDomain == "" {
-		return
-	}
-
 	list, err := o.Nodes.List(ctx)
 	if err != nil || len(list) == 0 {
 		return
 	}
 
-	// 挑一个启用的节点做样本
-	var sample *store.Node
-
+	// 逐台节点检查：每台有自己的后缀和地址，解析必须指向自己那台。
+	// 只抽查一台会漏掉「A 配对了、B 还指着旧服务器」这种情况。
 	for _, n := range list {
-		if n.Enabled && n.Online() {
-			sample = n
-
-			break
+		if !n.Enabled || !n.Online() {
+			continue
 		}
-	}
 
-	if sample == nil {
-		return
-	}
+		suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), ".")
 
-	// 抽一个探测域名：用 a. 前缀，泛解析存在的话一定能解析到
-	probe := "selfcheck-probe." + strings.TrimPrefix(o.Config.TunnelDomain, "*.")
+		if suffix == "" {
+			continue
+		}
+
+		checkNodeDNS(ctx, r, n, suffix)
+	}
+}
+
+// checkNodeDNS 检查某台节点的域名解析。
+func checkNodeDNS(ctx context.Context, r *diag.Report, sample *store.Node, suffix string) {
+	probe := "selfcheck-probe." + suffix
 	want := sample.Address()
+
+	id := "dns-" + fmt.Sprint(sample.ID)
+	title := "隧道域名有没有指向 " + sample.Name
 
 	resolveCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	addrs, err := net.DefaultResolver.LookupHost(resolveCtx, probe)
 	if err != nil {
-		r.Warn("dns", "隧道域名有没有指向节点",
+		r.Warn(id, title,
 			fmt.Sprintf("试了一个域名 %s，解析不出来", probe),
 			"这个域名还没配解析，或者刚配好还没生效",
-			diag.FixDNS("*."+o.Config.TunnelDomain, want)...)
+			diag.FixDNS("*."+suffix, want)...)
 
 		return
 	}
 
 	for _, a := range addrs {
 		if a == want {
-			r.OKCheck("dns", "隧道域名有没有指向节点",
+			r.OKCheck(id, title,
 				fmt.Sprintf("已指向节点 %s，访问能到得了", want))
 
 			return
 		}
 	}
 
-	r.Warn("dns", "隧道域名有没有指向节点",
+	// 指向别处有两种可能，这里不猜是哪一种、也不点名任何服务商：
+	// 要么配错了，要么刻意让域名经过某个反向代理 / CDN。
+	//
+	// 第二种情况下证书由代理层提供，访问者不用装任何东西；
+	// 第一种则是访问必然 404。两种都需要部署者自己判断，
+	// 所以把两条路都摆出来，而不是替他下一个结论。
+	if len(addrs) > 0 {
+		r.Warn(id, title,
+			fmt.Sprintf("域名指向的是 %s，但这台节点在 %s", strings.Join(addrs, "、"), want),
+			"如果是刻意经过反向代理或 CDN，那这是正常的：回源地址要指向节点，证书由代理层提供，访问者不用另装东西",
+			"如果不是，那域名指错了地方：可能还指着旧服务器",
+			"确认办法：在那台节点上 curl -H 'Host: "+probe+"' http://127.0.0.1 看有没有响应")
+
+		return
+	}
+
+	r.Warn(id, title,
 		fmt.Sprintf("域名指向的是 %s，但节点实际在 %s", strings.Join(addrs, "、"), want),
-		"域名指错了地方：可能还指着旧服务器，或者被 CDN 接管了",
+		"域名指错了地方：可能还指着旧服务器",
 		diag.FixDNS(probe, want)...)
 }
 
@@ -290,4 +357,10 @@ func orNone(v string) string {
 	}
 
 	return v
+}
+
+// checkLocalPorts 检查本机节点与面板的端口关系。
+func checkLocalPorts(r *diag.Report, cfg PanelConfig) {
+	checkLocalPortConflict(r, cfg)
+	checkEntryPort(r, cfg)
 }

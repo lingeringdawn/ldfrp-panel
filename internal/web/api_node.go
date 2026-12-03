@@ -164,7 +164,7 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("节点已注册", "name", name, "ip", ip, "hostname", req.Hostname)
 
 	// 顺手把隧道域名证书一起给节点，省一次往返
-	tlsCert, certErr := s.nodeCertificate(ctx)
+	tlsCert, certErr := s.nodeCertificate(ctx, n)
 	if certErr != nil {
 		s.log.Warn("签发节点证书失败", "node", name, "err", certErr)
 	}
@@ -282,7 +282,7 @@ func (s *Server) handleNodeHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 证书同理：只有节点装的版本和期望不一致时才传 PEM
-	if cert, err := s.nodeCertificate(ctx); err == nil && cert != nil && cert.Version != req.CertVersion {
+	if cert, err := s.nodeCertificate(ctx, n); err == nil && cert != nil && cert.Version != req.CertVersion {
 		resp.TLS = cert
 	}
 

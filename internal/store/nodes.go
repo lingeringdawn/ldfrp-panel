@@ -42,6 +42,13 @@ type Node struct {
 	EntryHTTPPort  int
 	EntryHTTPSPort int
 
+	// DomainSuffix 是这台节点上隧道用的域名后缀。
+	//
+	// 每个节点一个：域名解析在 DNS 层，它不知道隧道建在哪台机器上。
+	// 多个节点共用一个后缀时，「解析指向 A、隧道却在 B」必然发生，
+	// 访问直接 404。所以后缀跟着节点走。
+	DomainSuffix string
+
 	// ConfigVersion 是控制台侧的最新配置版本
 	ConfigVersion int
 	// AppliedVersion 是节点已生效的版本
@@ -133,7 +140,8 @@ const nodeColumns = `id, name, ip, bind_port, vhost_http_port, vhost_https_port,
 	allow_ports, frp_token, max_level, enabled, is_local,
 	public_http_port, public_https_port, created_at,
 	hostname, public_ip, node_ver, heartbeat_at, frps_running,
-	config_version, applied_version, entry_http_port, entry_https_port`
+	config_version, applied_version, entry_http_port, entry_https_port,
+	domain_suffix`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var (
@@ -150,6 +158,7 @@ func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 		&n.PublicHTTPPort, &n.PublicHTTPSPort, &n.CreatedAt,
 		&n.Hostname, &n.PublicIP, &n.NodeVersion, &n.HeartbeatAt, &frpsRunning,
 		&n.ConfigVersion, &n.AppliedVersion, &n.EntryHTTPPort, &n.EntryHTTPSPort,
+		&n.DomainSuffix,
 	)
 	if err != nil {
 		return nil, err
@@ -253,6 +262,7 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 			public_http_port = ?, public_https_port = ?,
 			public_ip = ?,
 			entry_http_port = ?, entry_https_port = ?,
+			domain_suffix = ?,
 			config_version = config_version + 1
 		WHERE id = ?
 	`,
@@ -260,6 +270,7 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 		n.AllowPorts, n.FrpToken, n.MaxLevel, boolInt(n.Enabled),
 		n.PublicHTTPPort, n.PublicHTTPSPort, n.PublicIP,
 		entryOrDefault(n.EntryHTTPPort, 80), entryOrDefault(n.EntryHTTPSPort, 443),
+		NormalizeDomain(n.DomainSuffix),
 		n.ID)
 
 	return err
@@ -311,4 +322,13 @@ func (n *Node) ShareURL(t *Tunnel) string {
 	}
 
 	return fmt.Sprintf("%s://%s:%d", scheme, *t.Domain, port)
+}
+
+// SetDomainSuffix 只改域名后缀，不动其他配置。
+func (r *Nodes) SetDomainSuffix(ctx context.Context, id int64, suffix string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE nodes SET domain_suffix = ?, config_version = config_version + 1 WHERE id = ?`,
+		NormalizeDomain(suffix), id)
+
+	return err
 }

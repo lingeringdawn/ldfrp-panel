@@ -320,10 +320,13 @@ func Load(args []string) (*Config, error) {
 	}
 
 
-	// 域名与邮箱要么都给，要么都不给；只给一个是配置错误。
-	if (cfg.Domain == "") != (cfg.ACMEEmail == "") {
-		return nil, errors.New("--domain 与 --acme-email 需要同时提供，或同时留空")
-	}
+	// --domain 有两种用法，分开看：
+	//
+	//   只给域名          面板在反向代理/入口后面，自己不终止 TLS。
+	//                     域名只用于告诉入口「哪个 Host 该转给面板」。
+	//   域名 + 邮箱       面板自己走 ACME 申请证书，独立对外提供 HTTPS。
+	//
+	// 所以不能要求两者同时提供——那样就没法只用入口分流了。
 
 	return cfg, nil
 }

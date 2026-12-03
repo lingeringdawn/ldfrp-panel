@@ -321,6 +321,7 @@ func (s *Server) adminSettingsPage(w http.ResponseWriter, r *http.Request) {
 	d["Settings"] = s.settings.All()
 	d["TimezoneOptions"] = timezoneOptions(s.settings.Get(timezoneSettingKey))
 	d["NowLocal"] = s.nowLocal().Format("2006-01-02 15:04:05 MST")
+	s.attachTunnelCert(d, r)
 
 	s.render(w, r, http.StatusOK, "admin_settings", d)
 }

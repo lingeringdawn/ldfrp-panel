@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
-	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
+	"github.com/lingeringdawn/ldfrp-panel/internal/certstore"
 	"github.com/lingeringdawn/ldfrp-panel/internal/config"
 		"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
@@ -52,12 +52,12 @@ type Server struct {
 	local localNode
 	// 设备指令状态：下发的操作执行到哪一步了
 	commands commandBoard
+	// 隧道证书：部署者提供，面板负责校验与下发
+	tunnelCerts *certstore.Store
 	// 静态资源的内容哈希，页面引用时带上它
 	assetVersion string
 
 
-	// localCA 是控制台的签发机构，给节点签隧道域名证书
-	localCA *cert.LocalCA
 	sessions *auth.Manager
 	view     *view.Renderer
 	hub      *hub.Hub
@@ -201,6 +201,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 
+	// 隧道证书：申请 / 验证 / 上传 / 清除
+	s.mux.HandleFunc("POST /admin/tunnel-cert/start", s.requireAdmin(s.tunnelCertStart))
+	s.mux.HandleFunc("POST /admin/tunnel-cert/verify", s.requireAdmin(s.tunnelCertVerify))
+	s.mux.HandleFunc("POST /admin/tunnel-cert/cancel", s.requireAdmin(s.tunnelCertCancel))
+	s.mux.HandleFunc("POST /admin/tunnel-cert/upload", s.requireAdmin(s.tunnelCertUpload))
+	s.mux.HandleFunc("POST /admin/tunnel-cert/clear", s.requireAdmin(s.tunnelCertClear))
+
 	// 节点协议：节点主动连控制台，不走会话认证
 	s.mux.HandleFunc("POST /api/node/register", s.handleNodeRegister)
 	s.mux.HandleFunc("POST /api/node/heartbeat", s.handleNodeHeartbeat)
@@ -232,10 +239,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.healthz)
 }
 
-// SetLocalCA 注入签发机构，节点证书由它签发。
-func (s *Server) SetLocalCA(ca *cert.LocalCA) {
-	s.localCA = ca
-}
 
 // SetTLSConfig 注入证书配置。非空时 HTTPS 入口才会启用。
 func (s *Server) SetTLSConfig(cfg *tls.Config) {
@@ -275,4 +278,14 @@ func cacheStatic(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		next.ServeHTTP(w, r)
 	})
+}
+
+// SetTunnelCerts 注入隧道证书仓库。
+func (s *Server) SetTunnelCerts(st *certstore.Store) {
+	s.tunnelCerts = st
+}
+
+// TunnelCerts 返回证书仓库，供设置页操作。
+func (s *Server) TunnelCerts() *certstore.Store {
+	return s.tunnelCerts
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
+	"net/http"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/frps"
 )
@@ -18,12 +20,19 @@ import (
 // 两种情况下跑的是同一份代码，区别只在「配置从哪来」：
 // 独立的从控制台下发，同机的直接从数据库取。
 type Runtime struct {
+	// 本机节点兼做面板的反向代理时用到
+	panelHost    string
+	panelHandler http.Handler
+
 	mgr *frps.Manager
 	ent *entry
 
 	// applied 是当前生效的配置版本，用来跳过重复应用
 	applied int
 	spec    *Spec
+
+	// 入口顺带转发面板时，配置变化要能重建
+	mu sync.Mutex
 }
 
 // NewRuntime 创建一个运行时。ctx 决定它的生命周期。
@@ -38,6 +47,20 @@ func NewRuntime(ctx context.Context, log *slog.Logger) *Runtime {
 //
 // 已经应用过的版本直接返回：心跳每 30 秒一次，重复 apply 会白白
 // 重启 frps，把正在连着的客户端全踢掉。
+// SetPanel 让本机节点的入口顺带把面板自己的域名转发给面板。
+//
+// 面板和节点在同一台机器上时会抢 80 / 443：入口要占，控制台也想占。
+// 让入口兼任反向代理就只有一个进程碰这两个端口——Host 是面板域名时
+// 转给面板，其余照旧转给 frps。
+//
+// handler 为 nil 时退回纯节点行为（全部转给 frps）。
+func (r *Runtime) SetPanel(host string, handler http.Handler) {
+	r.mu.Lock()
+	r.panelHost = host
+	r.panelHandler = handler
+	r.mu.Unlock()
+}
+
 func (r *Runtime) Apply(ctx context.Context, spec *Spec, cert *Certificate, log *slog.Logger) error {
 	if spec == nil {
 		return fmt.Errorf("没有可用的配置")
@@ -55,7 +78,11 @@ func (r *Runtime) Apply(ctx context.Context, spec *Spec, cert *Certificate, log 
 		return err
 	}
 
-	if err := r.ent.start(ctx, r.mgr, cert, spec, log); err != nil {
+	r.mu.Lock()
+	ph, phandler := r.panelHost, r.panelHandler
+	r.mu.Unlock()
+
+	if err := r.ent.start(ctx, r.mgr, cert, spec, ph, phandler, log); err != nil {
 		return err
 	}
 

@@ -20,12 +20,17 @@
   <div class="flash warn">隧道数量已达上限。</div>
   {{end}}
 
-  {{if not .DomainSuffix}}
+  {{if not .HasAnySuffix}}
   <div class="flash warn">
-    HTTP / HTTPS 隧道需要一个域名后缀才能访问，现在还空着。
-    {{if .IsAdmin}}到 <a href="/admin/settings">设置</a> 里填上你的域名后缀，再把该后缀的泛解析指向节点。{{else}}需要管理员在设置里配置，配置好之后这两类隧道才能用。{{end}}
+    HTTP / HTTPS 隧道需要一个域名后缀才能访问，现在所有节点都还没填。
+    {{if .IsAdmin}}到 <a href="/nodes">节点</a> 页编辑对应节点，填上它该用的后缀（比如 <code>node1.example.com</code>），再把该后缀的泛解析指向那台机器。{{else}}需要管理员配置，配好之后这两类隧道才能用。{{end}}
     TCP / UDP 隧道按「地址:端口」访问，不受影响。
   </div>
+  {{else}}
+  <p class="hint" style="margin:0 0 10px">
+    隧道的证书由公信 CA 签发，访问者不需要装任何东西。
+    {{if .IsAdmin}}每台节点用自己的域名后缀，证书在 <a href="/admin/settings#tunnel-cert">设置</a> 里按节点申请。{{end}}
+  </p>
   {{end}}
 
   {{if .Nodes}}
@@ -55,7 +60,7 @@
           <span>经由哪个节点</span>
           <select name="node_id" required>
             {{range .Nodes}}
-            <option value="{{.ID}}">{{.Name}}（{{.Types}}）</option>
+            <option value="{{.ID}}">{{.Name}}（{{.Types}}{{if .Suffix}} · {{.Suffix}}{{end}}）</option>
             {{end}}
           </select>
         </label>

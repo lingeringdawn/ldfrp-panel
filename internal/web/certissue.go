@@ -2,19 +2,15 @@ package web
 
 import (
 	"context"
+	"crypto/rsa"
+	"crypto/tls"
 	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
-	"errors"
-	"math/big"
-	"net"
 	"strings"
-	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/node"
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
 // 控制台作为 CA 给节点签证书。
@@ -29,42 +25,103 @@ import (
 //
 // 没有配置隧道域名后缀时返回 nil：节点只能提供 TCP/UDP 隧道，
 // 用不上 TLS。
-func (s *Server) nodeCertificate(ctx context.Context) (*node.Certificate, error) {
-	suffix := strings.TrimSpace(s.settings.Get("tunnel.domain_suffix"))
+func (s *Server) nodeCertificate(ctx context.Context, n *store.Node) (*node.Certificate, error) {
+	if n == nil || s.tunnelCerts == nil {
+		return nil, nil
+	}
+
+	// 后缀跟着节点走：每台节点可以有自己的一套域名。
+	suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), ".")
 
 	if suffix == "" {
 		return nil, nil
 	}
 
-	suffix = strings.TrimPrefix(strings.TrimPrefix(suffix, "*."), ".")
-
 	if !validCertDomain(suffix) {
-		return nil, errText("隧道域名后缀格式不正确：" + suffix)
+		return nil, errText("节点「" + n.Name + "」的域名后缀格式不正确：" + suffix)
 	}
 
-	domain := "*." + suffix
+	// 证书来源是部署者提供的：要么面板引导他走 DNS-01 签的，
+	// 要么他自己申请好放进来。两种都不再由面板自签——
+	// 自签的证书浏览器不认，访问者要逐台装根证书，给别人用推不动。
+	cert := s.tunnelCerts.Cert(suffix)
+	if cert == nil {
+		return nil, nil
+	}
 
-	certPEM, keyPEM, err := s.signForDomain([]string{domain, suffix})
+	leaf := cert.Leaf
+	if leaf == nil && len(cert.Certificate) > 0 {
+		if parsed, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
+			leaf = parsed
+		}
+	}
+
+	if leaf == nil {
+		return nil, nil
+	}
+
+	certPEM, err := pemCertChain(cert)
+	if err != nil {
+		return nil, err
+	}
+
+	keyPEM, err := pemPrivateKey(cert)
 	if err != nil {
 		return nil, err
 	}
 
 	return &node.Certificate{
-		Version: s.certVersion(),
-		Domains: []string{domain, suffix},
+		Version: s.certVersion(suffix),
+		Domains: leaf.DNSNames,
 		CertPEM: certPEM,
 		KeyPEM:  keyPEM,
 	}, nil
+}
+
+// pemCertChain 把证书链编码成 PEM。
+func pemCertChain(cert *tls.Certificate) (string, error) {
+	var out []byte
+
+	for _, der := range cert.Certificate {
+		out = append(out, pem.EncodeToMemory(&pem.Block{
+			Type: "CERTIFICATE", Bytes: der,
+		})...)
+	}
+
+	if len(out) == 0 {
+		return "", errText("证书内容为空")
+	}
+
+	return string(out), nil
+}
+
+// pemPrivateKey 把私钥编码成 PEM。
+func pemPrivateKey(cert *tls.Certificate) (string, error) {
+	switch k := cert.PrivateKey.(type) {
+	case *ecdsa.PrivateKey:
+		der, err := x509.MarshalECPrivateKey(k)
+		if err != nil {
+			return "", err
+		}
+
+		return string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})), nil
+	case *rsa.PrivateKey:
+		return string(pem.EncodeToMemory(&pem.Block{
+			Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k),
+		})), nil
+	default:
+		return "", errText("私钥类型不支持")
+	}
 }
 
 // certVersion 是证书的版本号。
 //
 // 用隧道后缀的哈希做版本：后缀一变，版本就变，节点会自动换证书。
 // 不需要额外的自增字段。
-func (s *Server) certVersion() int {
+func (s *Server) certVersion(suffix string) int {
 	v := 0
 
-	for _, r := range s.settings.Get("tunnel.domain_suffix") {
+	for _, r := range suffix {
 		v = v*31 + int(r)
 	}
 
@@ -75,63 +132,6 @@ func (s *Server) certVersion() int {
 	return v
 }
 
-// signForDomain 用控制台的 CA 签发一张证书。
-//
-// 每次签发都生成新的叶子密钥：私钥不该在多个地方复用，
-// 而且节点之间也互相看不到对方的私钥。
-func (s *Server) signForDomain(hosts []string) (certPEM, keyPEM string, err error) {
-	ca := s.localCA
-	if ca == nil {
-		return "", "", errors.New("控制台没有可用的 CA：请启用证书")
-	}
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return "", "", err
-	}
-
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		return "", "", err
-	}
-
-	tpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject: pkix.Name{
-			CommonName: hosts[0],
-		},
-		NotBefore:   time.Now().Add(-time.Hour),
-		NotAfter:    time.Now().AddDate(1, 0, 0),
-		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-
-	for _, h := range hosts {
-		if ip := net.ParseIP(h); ip != nil {
-			tpl.IPAddresses = append(tpl.IPAddresses, ip)
-		} else {
-			tpl.DNSNames = append(tpl.DNSNames, h)
-		}
-	}
-
-	der, err := x509.CreateCertificate(rand.Reader, tpl, ca.Certificate(), &key.PublicKey, ca.PrivateKey())
-	if err != nil {
-		return "", "", err
-	}
-
-	certPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	// 关键：把 CA 证书也带上，节点可以直接组成完整链
-	certPEM += string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Certificate().Raw}))
-
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return "", "", err
-	}
-
-	keyPEM = string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
-
-	return certPEM, keyPEM, nil
-}
 
 // validCertDomain 粗略校验域名，避免把奇怪的值签进证书。
 func validCertDomain(v string) bool {

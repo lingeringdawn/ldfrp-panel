@@ -25,6 +25,7 @@ import (
 	"github.com/lingeringdawn/ldfrp-panel/internal/agent"
 	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
 	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
+	"github.com/lingeringdawn/ldfrp-panel/internal/certstore"
 	"github.com/lingeringdawn/ldfrp-panel/internal/config"
 	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"github.com/lingeringdawn/ldfrp-panel/internal/node"
@@ -139,6 +140,14 @@ func run() error {
 
 	srv := web.New(cfg, db, settings, sessions, renderer, events, version, logger)
 
+	// 隧道证书：由部署者提供（面板引导签发，或他自己放进来）。
+	// 没有证书时节点只跑 TCP/UDP 和 HTTP，HTTPS 隧道会不可用。
+	if st, err := certstore.New(cfg.CertDir()); err != nil {
+		logger.Warn("初始化隧道证书仓库失败", "err", err)
+	} else {
+		srv.SetTunnelCerts(st)
+	}
+
 	// 初始管理员：管理侧只认这个账号，不靠注册产生
 	if created, pass, err := srv.EnsureAdmin(ctx, logger); err != nil {
 		return fmt.Errorf("初始化管理员失败：%w", err)
@@ -158,21 +167,15 @@ func run() error {
 
 	// ---- 证书 ----
 	//
-	// 两种模式按部署者愿意提供的信息自动选择：
-	//   没配域名  → 本地 CA 自签，零外部依赖
-	//   配了域名  → ACME HTTP-01，需要 80 端口可达
-	//
-	// 证书提供者总是要初始化：即使面板自己走明文，
-	// 给节点签隧道域名证书也需要这个 CA。
-	certCfg, ca, err := setupCert(ctx, cfg, srv, logger)
+	// 控制台自己的 HTTPS 只有一种来源：ACME。没配域名或邮箱就只跑
+	// HTTP——不再用自签证书兜底，因为浏览器不认它，访问者要先装根证书，
+	// 那把「把地址发给别人」这件事变得很别扭。
+	certCfg, err := setupCert(ctx, cfg, srv, logger)
 	if err != nil {
 		return err
 	}
 
-	srv.SetLocalCA(ca)
-
-	// -insecure 只影响面板自己的监听方式，不影响签发能力
-	if !cfg.Insecure {
+	if !cfg.Insecure && certCfg != nil {
 		srv.SetTLSConfig(certCfg)
 	} else {
 		logger.Warn("面板已禁用 TLS（-insecure），仅建议本地调试")
@@ -186,19 +189,32 @@ func run() error {
 }
 
 // setupCert 按配置选择证书来源。
-func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *slog.Logger) (*tls.Config, *cert.LocalCA, error) {
+func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *slog.Logger) (*tls.Config, error) {
 	var (
-		mode      = cert.ModeSelf
-		acmeCfg   *tls.Config
-		acmeHTTP  http.Handler
-		hosts     []string
+		mode     cert.Mode
+		acmeCfg  *tls.Config
+		acmeHTTP http.Handler
+		hosts    []string
 	)
 
 	if cfg.Domain != "" {
 		hosts = append(hosts, cfg.Domain)
 	}
 
-	if cfg.Domain != "" && cfg.ACMEEmail != "" {
+	if cfg.Domain == "" || cfg.ACMEEmail == "" {
+		// 没有域名或邮箱就走纯 HTTP。
+		//
+		// 这里刻意不再自签：自签证书浏览器不认，访问者要先装一张根证书
+		// 才能进门，对「把面板地址发给别人」这种用法是硬伤。宁可只跑
+		// HTTP，也不给一个必然报警的 HTTPS。
+		log.Warn("控制台只提供 HTTP 访问",
+			"原因", "没有同时配置域名与 ACME 邮箱",
+			"要启用 HTTPS", "启动时加 --domain=你的域名 --acme-email=你的邮箱")
+
+		return nil, nil
+	}
+
+	{
 		mode = cert.ModeACME
 
 		mgr, err := acme.New(acme.Options{
@@ -209,8 +225,9 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 		})
 
 		if err != nil {
-			log.Warn("ACME 初始化失败，退回自签证书", "err", err)
-			mode = cert.ModeSelf
+			log.Warn("ACME 初始化失败，控制台只能走 HTTP", "err", err)
+
+			return nil, nil
 		} else {
 			if n, err := mgr.Preload(ctx); err == nil && n > 0 {
 				log.Info("已加载缓存的证书", "count", n)
@@ -228,21 +245,16 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 		ACMEConfig: acmeCfg,
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("初始化证书失败：%w", err)
+		return nil, fmt.Errorf("初始化证书失败：%w", err)
 	}
 
 	if acmeHTTP != nil {
 		srv.SetACMEHTTP(acmeHTTP)
 	}
 
-	if mode == cert.ModeSelf {
-		log.Info("使用本地自签证书",
-			"根证书", provider.LocalCA().CertPath(),
-			"说明", "导入这个根证书到系统后浏览器即为绿锁",
-		)
-	}
+	log.Info("控制台启用了 ACME 自动证书", "domain", cfg.Domain)
 
-	return provider.TLSConfig(), provider.LocalCA(), nil
+	return provider.TLSConfig(), nil
 }
 
 // housekeeping 定期清理过期数据。

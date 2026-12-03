@@ -2,9 +2,9 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
-	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
 	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
 	"github.com/lingeringdawn/ldfrp-panel/internal/selfcheck"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
@@ -84,11 +84,8 @@ func (s *Server) diagnostics(force bool, r *http.Request) *diagSnapshot {
 
 // selfCheckConfig 把控制台配置转成自检需要的最小集合。
 func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
-	mode := "manual"
-
-	if s.localCA != nil {
-		mode = "self"
-	}
+	// 控制台自己的证书只有两种：ACME 自动签发，或者纯 HTTP。
+	mode := "http"
 
 	if s.cfg.Domain != "" && s.cfg.ACMEEmail != "" {
 		mode = "acme"
@@ -96,11 +93,44 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 
 	caFile := ""
 
-	if s.localCA != nil {
-		caFile = s.localCA.CertPath()
+	var certHas bool
+
+	var certNotAfter string
+
+	var certDaysLeft int
+
+	// 证书按节点算：取第一台有后缀的节点作为代表。
+	// 多节点各有后缀时，自检的证书项只报其中一套，其余靠设置页逐台看。
+	if s.tunnelCerts != nil {
+		if list, err := s.nodes.List(r.Context()); err == nil {
+			for _, n := range list {
+				suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), ".")
+
+				if suffix == "" {
+					continue
+				}
+
+				st := s.tunnelCerts.Status(suffix)
+				certHas = st.HasCert
+				certDaysLeft = st.DaysLeft
+
+				if st.HasCert {
+					certNotAfter = st.NotAfter.Format("2006-01-02")
+				}
+
+				break
+			}
+		}
 	}
 
 	return selfcheck.PanelConfig{
+		LocalNodeEnabled: s.LocalEnabled(),
+		LocalEntryHTTP:   settingInt(s, setLocalHTTPPort, 80),
+		LocalEntryHTTPS:  settingInt(s, setLocalHTTPS, 443),
+		LocalBindPort:    settingInt(s, setLocalBind, 7000),
+		CertHas:          certHas,
+		CertNotAfter: certNotAfter,
+		CertDaysLeft: certDaysLeft,
 		Listen:       s.cfg.Listen,
 		DataDir:      s.cfg.DataDir,
 		Domain:       s.cfg.Domain,
@@ -117,6 +147,5 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 
 // 引用一下 cert 与 store，保持导入稳定（配置里会用到它们的类型）。
 var (
-	_ = cert.ModeSelf
 	_ = store.StatusActive
 )
