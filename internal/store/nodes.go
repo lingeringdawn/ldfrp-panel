@@ -137,18 +137,14 @@ func (n *Node) HasTunnelPorts() bool {
 
 // Types 返回该节点支持的全部类型。
 func (n *Node) Types() []string {
+	// 直接复用 Supports 的判断：两处各写一遍迟早对不上，
+	// 界面上说支持、建的时候又报不支持。
 	var out []string
 
-	if n.HasTunnelPorts() {
-		out = append(out, TypeTCP, TypeUDP)
-	}
-
-	if n.VhostHTTPPort > 0 {
-		out = append(out, TypeHTTP)
-	}
-
-	if n.VhostHTTPSPort > 0 {
-		out = append(out, TypeHTTPS)
+	for _, typ := range []string{TypeTCP, TypeUDP, TypeHTTP, TypeHTTPS} {
+		if n.Supports(typ) {
+			out = append(out, typ)
+		}
 	}
 
 	return out
