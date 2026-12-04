@@ -209,6 +209,15 @@ func run() error {
 	return srv.Start(ctx)
 }
 
+// listenPort 取出监听地址里的端口部分。
+func listenPort(addr string) string {
+	if i := strings.LastIndex(addr, ":"); i >= 0 {
+		return addr[i+1:]
+	}
+
+	return ""
+}
+
 // consoleURL 拼出控制台的访问地址，用来在启动时告诉部署者打开哪个。
 func consoleURL(cfg *config.Config) string {
 	host := cfg.Domain
@@ -264,6 +273,16 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 			"怎么配", "在配置文件的 domain 里填上，或者跑 ldfrpd init 重新引导")
 
 		return nil, nil
+	}
+
+	// 证书校验只有两条路：80 端口的 HTTP-01、443 端口的 TLS-ALPN-01。
+	// 监听在其他端口时两条都走不通，申请必然失败——而失败信息只有一句
+	// no viable challenge type found，看到的人不知道该怎么办。
+	if port := listenPort(cfg.Listen); port != "80" && port != "443" {
+		log.Warn("端口不是 80 或 443，证书申请会失败",
+			"当前", cfg.Listen,
+			"原因", "Let's Encrypt 只能从 80 或 443 校验域名归属",
+			"怎么办", "把配置文件里的 listen 改成 ':443'，或者去掉 domain 只跑 HTTP")
 	}
 
 	{

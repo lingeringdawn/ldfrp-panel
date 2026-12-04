@@ -312,20 +312,12 @@ func (d *DNSIssuer) Finish(ctx context.Context) (*tls.Certificate, error) {
 		return nil, err
 	}
 
-	der, _, err := d.client.CreateOrderCert(ctx, p.order.FinalizeURL, csr, true)
+	// CreateOrderCert 返回的已经是 DER 列表：第一张是站点证书，
+	// 后面是中间证书。这里不需要再做 PEM 解码——按 PEM 处理会全部
+	// 解不出来，最后拿到一条空链。
+	chain, _, err := d.client.CreateOrderCert(ctx, p.order.FinalizeURL, csr, true)
 	if err != nil {
 		return nil, fmt.Errorf("获取证书失败：%w", err)
-	}
-
-	var chain [][]byte
-
-	for _, d := range der {
-		block, _ := pem.Decode(d)
-		if block == nil {
-			continue
-		}
-
-		chain = append(chain, block.Bytes)
 	}
 
 	if len(chain) == 0 {

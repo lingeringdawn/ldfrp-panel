@@ -65,6 +65,13 @@ done
 
 say() { echo "==> $*"; }
 
+# 配了域名就默认监听 443：Let's Encrypt 的校验只有两条路——80 端口的
+# HTTP-01 和 443 端口的 TLS-ALPN-01。装在非 443 端口上两条都走不通，
+# 证书申请会失败，而失败信息只是一句 no viable challenge type found。
+if [ -n "$DOMAIN" ] && [ "$LISTEN" = ":8443" ]; then
+    LISTEN=":443"
+fi
+
 if [ "$(id -u)" != "0" ]; then
     echo "需要 root 权限：curl ... | sudo sh -s -- ..." >&2
     exit 1

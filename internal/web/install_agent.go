@@ -219,10 +219,20 @@ say "下载 $URL"
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 
-# 和节点脚本同样处理：国内直连 GitHub 常常慢到不可用，
-# 依次试几个公开镜像，拿到的还是同一个 Release 产物
+# 国内直连 GitHub 常常慢到不可用，依次试几个公开镜像。
+#
+# 只对 GitHub 地址这么做：镜像是给 GitHub 用的，套在面板自己的 /dl/
+# 地址上只会得到 403/404，还会把真正的原因盖掉。
 download() {
-    for u in "$URL" "https://ghfast.top/$URL" "https://gh-proxy.com/$URL"; do
+    CANDIDATES="$URL"
+
+    case "$URL" in
+        *github.com*|*githubusercontent.com*)
+            CANDIDATES="$URL https://ghfast.top/$URL https://gh-proxy.com/$URL"
+            ;;
+    esac
+
+    for u in $CANDIDATES; do
         printf '    尝试 %s\n' "$u"
 
         if command -v curl >/dev/null 2>&1; then
