@@ -116,7 +116,7 @@ func (s *Server) devicePairCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		s.renderAfter(w, r, "/devices")
 	}
 
 	count, err := s.devices.CountByUser(ctx, user.ID)
@@ -223,7 +223,7 @@ func (s *Server) deviceDelete(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashErr, "删除失败")
 	}
 
-	http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	s.renderAfter(w, r, "/devices")
 }
 
 // deviceUpgrade 生成「只更新程序、保留身份」的命令。
@@ -261,7 +261,7 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 		"version":      s.version,
 		"download_url": s.publicURL(r) + "/dl/" + agentTarget(dev),
 	}) {
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		s.renderAfter(w, r, "/devices")
 
 		return
 	}
@@ -315,7 +315,7 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("生成设备令牌失败", "err", err)
 		setFlash(w, flashErr, "生成失败")
 
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		s.renderAfter(w, r, "/devices")
 
 		return
 	}
@@ -375,7 +375,7 @@ func (s *Server) deviceRevoke(w http.ResponseWriter, r *http.Request) {
 	// 已经建立的那条连接由客户端自己收尾：心跳会连续被拒，它会把隧道
 	// 停掉并清掉本地缓存的配置。
 
-	http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	s.renderAfter(w, r, "/devices")
 }
 
 // deviceLimit 返回当前用户的设备上限，-1 表示不限。
@@ -439,7 +439,7 @@ func (s *Server) deviceUninstall(w http.ResponseWriter, r *http.Request) {
 	s.commands.set(id, "uninstall", cmdPending, "", "")
 
 	if s.publishCommand(id, "uninstall", nil) {
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		s.renderAfter(w, r, "/devices")
 
 		return
 	}
@@ -510,7 +510,7 @@ func (s *Server) deviceToggle(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("停用设备失败", "err", err)
 		setFlash(w, flashErr, "操作失败")
 
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		s.renderAfter(w, r, "/devices")
 
 		return
 	}
@@ -521,5 +521,5 @@ func (s *Server) deviceToggle(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已恢复")
 	}
 
-	http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	s.renderAfter(w, r, "/devices")
 }

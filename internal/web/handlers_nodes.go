@@ -85,7 +85,7 @@ func (s *Server) nodeTokenCreate(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("生成部署令牌失败", "err", err)
 		setFlash(w, flashErr, "生成失败")
 
-		http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/nodes")
 
 		return
 	}
@@ -108,7 +108,7 @@ func (s *Server) nodeTokenCreate(w http.ResponseWriter, r *http.Request) {
 	command := buildDeployCommand(s.publicURL(r), token, form)
 	setDeployCommand(w, command)
 
-	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/nodes")
 }
 
 // nodeUpdate 修改节点参数并让节点重新拉配置。
@@ -140,7 +140,7 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	bindPort := atoiOr(r.PostFormValue("bind_port"), n.BindPort)
 	if bindPort < 1 || bindPort > 65535 {
 		setFlash(w, flashErr, "bindPort 必须在 1–65535 之间")
-		http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/nodes")
 
 		return
 	}
@@ -172,7 +172,7 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("更新节点失败", "err", err)
 		setFlash(w, flashErr, "保存失败")
 
-		http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/nodes")
 
 		return
 	}
@@ -187,13 +187,13 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 			setFlash(w, flashOK, "已保存并应用")
 		}
 
-		http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/nodes")
 
 		return
 	}
 
 	setFlash(w, flashOK, "已保存，节点将在下次心跳时应用")
-	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/nodes")
 }
 
 // nodeToggle 启用或停用节点。
@@ -231,7 +231,7 @@ func (s *Server) nodeToggle(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "节点已停用")
 	}
 
-	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/nodes")
 }
 
 // nodeDelete 删除节点。
@@ -254,7 +254,7 @@ func (s *Server) nodeDelete(w http.ResponseWriter, r *http.Request) {
 	count, err := s.tunnels.CountByNode(ctx, id)
 	if err == nil && count > 0 {
 		setFlash(w, flashErr, fmt.Sprintf("该节点上还有 %d 条隧道，需先删除隧道", count))
-		http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/nodes")
 
 		return
 	}
@@ -266,7 +266,7 @@ func (s *Server) nodeDelete(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "节点已删除")
 	}
 
-	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/nodes")
 }
 
 // specOf 把节点记录转成下发给节点的配置。

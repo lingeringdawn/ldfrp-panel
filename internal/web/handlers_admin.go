@@ -104,7 +104,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		if u.ID == self.ID {
 			setFlash(w, flashErr, "不能修改自己的用户组")
 
-			http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+			s.renderAfter(w, r, "/admin/users")
 
 			return
 		}
@@ -113,7 +113,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			setFlash(w, flashErr, "用户组不存在")
 
-			http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+			s.renderAfter(w, r, "/admin/users")
 
 			return
 		}
@@ -122,7 +122,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("修改用户组失败", "err", err)
 			setFlash(w, flashErr, "保存失败")
 
-			http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+			s.renderAfter(w, r, "/admin/users")
 
 			return
 		}
@@ -132,7 +132,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		if u.ID == self.ID {
 			setFlash(w, flashErr, "不能修改自己的账号状态")
 
-			http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+			s.renderAfter(w, r, "/admin/users")
 
 			return
 		}
@@ -141,7 +141,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("修改用户状态失败", "err", err)
 			setFlash(w, flashErr, "保存失败")
 
-			http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+			s.renderAfter(w, r, "/admin/users")
 
 			return
 		}
@@ -155,7 +155,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	setFlash(w, flashOK, "已保存")
-	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/users")
 }
 
 // adminUserResetTraffic 把某个用户当月流量清零。
@@ -180,7 +180,7 @@ func (s *Server) adminUserResetTraffic(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已重置当月流量")
 	}
 
-	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/users")
 }
 
 // adminGroupsPage 列出用户组。
@@ -231,7 +231,7 @@ func (s *Server) adminGroupSave(w http.ResponseWriter, r *http.Request) {
 
 	if !usernamePattern.MatchString(name) {
 		setFlash(w, flashErr, "组名需为 3–20 位字母、数字或下划线")
-		http.Redirect(w, r, "/admin/groups", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/groups")
 
 		return
 	}
@@ -253,7 +253,7 @@ func (s *Server) adminGroupSave(w http.ResponseWriter, r *http.Request) {
 		// 管理员组不允许改配额：它是兜底角色
 		if existing.IsAdmin {
 			setFlash(w, flashErr, "管理员组不能修改")
-			http.Redirect(w, r, "/admin/groups", http.StatusSeeOther)
+			s.renderAfter(w, r, "/admin/groups")
 
 			return
 		}
@@ -276,7 +276,7 @@ func (s *Server) adminGroupSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	http.Redirect(w, r, "/admin/groups", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/groups")
 }
 
 // adminGroupDelete 删除用户组。
@@ -292,7 +292,7 @@ func (s *Server) adminGroupDelete(w http.ResponseWriter, r *http.Request) {
 
 	if s.groups.IsAdmin(ctx, name) {
 		setFlash(w, flashErr, "管理员组不能删除")
-		http.Redirect(w, r, "/admin/groups", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/groups")
 
 		return
 	}
@@ -301,7 +301,7 @@ func (s *Server) adminGroupDelete(w http.ResponseWriter, r *http.Request) {
 
 	if counts[name] > 0 {
 		setFlash(w, flashErr, fmt.Sprintf("该组下还有 %d 个用户，无法删除", counts[name]))
-		http.Redirect(w, r, "/admin/groups", http.StatusSeeOther)
+		s.renderAfter(w, r, "/admin/groups")
 
 		return
 	}
@@ -313,7 +313,7 @@ func (s *Server) adminGroupDelete(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已删除")
 	}
 
-	http.Redirect(w, r, "/admin/groups", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/groups")
 }
 
 // adminSettingsPage 展示站点设置。
@@ -375,7 +375,7 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "设置已保存")
 	}
 
-	http.Redirect(w, r, "/admin/settings", http.StatusSeeOther)
+	s.renderAfter(w, r, "/admin/settings")
 }
 
 // adminUserDelete 删除一个用户。

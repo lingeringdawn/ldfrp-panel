@@ -180,7 +180,7 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 
 	fail := func(msg string) {
 		setFlash(w, flashErr, msg)
-		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+		s.renderAfter(w, r, "/tunnels")
 	}
 
 	if !user.Active() {
@@ -323,7 +323,7 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 	s.notifyLocalNode()
 
 	setFlash(w, flashOK, "隧道已创建")
-	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+	s.renderAfter(w, r, "/tunnels")
 }
 
 // tunnelDelete 删除隧道。
@@ -355,7 +355,7 @@ func (s *Server) tunnelDelete(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("删除隧道失败", "err", err)
 		setFlash(w, flashErr, "删除失败")
 
-		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+		s.renderAfter(w, r, "/tunnels")
 
 		return
 	}
@@ -364,7 +364,7 @@ func (s *Server) tunnelDelete(w http.ResponseWriter, r *http.Request) {
 	s.notifyLocalNode()
 
 	setFlash(w, flashOK, "隧道已删除")
-	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+	s.renderAfter(w, r, "/tunnels")
 }
 
 // tunnelBind 把隧道绑定到某台设备，或解绑。
@@ -405,7 +405,7 @@ func (s *Server) tunnelBind(w http.ResponseWriter, r *http.Request) {
 		dev, derr := s.devices.Find(ctx, deviceID)
 		if derr != nil || dev.UserID != user.ID {
 			setFlash(w, flashErr, "设备不存在")
-			http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+			s.renderAfter(w, r, "/tunnels")
 
 			return
 		}
@@ -420,7 +420,7 @@ func (s *Server) tunnelBind(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("绑定隧道失败", "err", err)
 		setFlash(w, flashErr, "绑定失败")
 
-		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+		s.renderAfter(w, r, "/tunnels")
 
 		return
 	}
@@ -435,7 +435,7 @@ func (s *Server) tunnelBind(w http.ResponseWriter, r *http.Request) {
 	}
 
 	setFlash(w, flashOK, msg)
-	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+	s.renderAfter(w, r, "/tunnels")
 }
 
 // assignEndpoint 为隧道分配远端端口或域名。
@@ -735,7 +735,7 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("切换隧道状态失败", "err", err)
 		setFlash(w, flashErr, "操作失败")
 
-		http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+		s.renderAfter(w, r, "/tunnels")
 
 		return
 	}
@@ -750,7 +750,7 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已停用 "+tunnel.Name)
 	}
 
-	http.Redirect(w, r, "/tunnels", http.StatusSeeOther)
+	s.renderAfter(w, r, "/tunnels")
 }
 // boundDeviceID 把可能为空的归属设备转成 0 或它的 ID。
 //

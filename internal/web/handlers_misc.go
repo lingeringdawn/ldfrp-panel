@@ -346,21 +346,21 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 
 	if !auth.VerifyPassword(user.PasswordHash, oldPass) {
 		setFlash(w, flashErr, "当前密码不正确")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		s.renderAfter(w, r, "/profile")
 
 		return
 	}
 
 	if len([]rune(newPass)) < 8 {
 		setFlash(w, flashErr, "新密码至少 8 位")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		s.renderAfter(w, r, "/profile")
 
 		return
 	}
 
 	if newPass != newPass2 {
 		setFlash(w, flashErr, "两次输入的新密码不一致")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		s.renderAfter(w, r, "/profile")
 
 		return
 	}
@@ -370,7 +370,7 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("生成密码哈希失败", "err", err)
 		setFlash(w, flashErr, "服务器内部错误")
 
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		s.renderAfter(w, r, "/profile")
 
 		return
 	}
@@ -379,7 +379,7 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("更新密码失败", "err", err)
 		setFlash(w, flashErr, "保存失败")
 
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		s.renderAfter(w, r, "/profile")
 
 		return
 	}
