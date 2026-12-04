@@ -258,18 +258,34 @@ if [ -z "$ADMIN_PASSWORD" ] && [ -d /run/systemd/system ]; then
     fi
 fi
 
-case "$LISTEN" in
-    :*) PORT=${LISTEN#:} ;;
-    *:*) PORT=${LISTEN##*:} ;;
-    *) PORT="" ;;
-esac
+if [ -n "$DOMAIN" ]; then
+    # 有域名时默认监听 443；换了别的端口就把端口写进地址里
+    case "$LISTEN" in
+        :443|"") PORT="" ;;
+        :*)     PORT=":${LISTEN#:}" ;;
+        *:443)  PORT="" ;;
+        *:*)    PORT=":${LISTEN##*:}" ;;
+        *)      PORT="" ;;
+    esac
 
-if [ -n "$PORT" ]; then
-    echo "  打开  http://<这台机器的地址>:$PORT"
+    echo "  打开  https://$DOMAIN$PORT"
+    echo ""
+    echo "  首次打开会是 HTTP——证书要登录后到「设置」页申请，签发完重启才走 HTTPS。"
+    echo "  申请前先确认 $DOMAIN 的 A 记录已经指向这台机器。"
+else
+    case "$LISTEN" in
+        :*) PORT=${LISTEN#:} ;;
+        *:*) PORT=${LISTEN##*:} ;;
+        *) PORT="" ;;
+    esac
 
-    if [ -z "$DOMAIN" ]; then
+    if [ -n "$PORT" ]; then
+        echo "  打开  http://<这台机器的地址>:$PORT"
         echo ""
         echo "  没配域名，面板只提供 HTTP。公网开放前把域名填进配置文件并重启，"
         echo "或者在前面加一层反向代理由它负责 TLS。"
+    else
+        echo "  端口由系统分配，启动后从日志里取："
+        echo "    journalctl -u ldfrpd | grep 打开"
     fi
 fi
