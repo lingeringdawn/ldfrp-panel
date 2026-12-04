@@ -86,7 +86,7 @@ func (s *Server) handleAgentPair(w http.ResponseWriter, r *http.Request) {
 				OK:       true,
 				DeviceID: existing.ID,
 				Token:    token,
-				FrpUser:  user.FrpUser,
+				FrpUser:  existing.FrpUser,
 			})
 
 			return
@@ -114,7 +114,7 @@ func (s *Server) handleAgentPair(w http.ResponseWriter, r *http.Request) {
 		OK:       true,
 		DeviceID: dev.ID,
 		Token:    token,
-		FrpUser:  user.FrpUser,
+		FrpUser:  dev.FrpUser,
 	})
 }
 

@@ -73,6 +73,10 @@ type Server struct {
 	// hostSuffixes 返回当前的隧道域名后缀，用于判断某个域名归不归这里签
 	hostSuffixes func() []string
 
+	// internalAddr 是只监听回环的内部回调地址，frps 登录校验用
+	internalAddr string
+	internalMu   sync.Mutex
+
 
 	log      *slog.Logger
 

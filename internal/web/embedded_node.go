@@ -107,6 +107,12 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 
 	rt := node.NewRuntime(ctx, log)
 
+	// 让 frps 在每次设备登录时回来问一句「这台还认不认」，
+	// 撤销过的设备就进不来。
+	if addr := s.InternalAddr(); addr != "" {
+		rt.SetPluginAddr(addr)
+	}
+
 	// 让入口顺带转发面板：面板和节点在同一台机器时要抢 80 / 443，
 	// 让入口兼任反向代理后只有一个进程占这两个端口。
 	//

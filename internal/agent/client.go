@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 )
+
+// ErrUnauthorized 表示控制台不认这份身份：设备被撤销、或者被删了。
+// 这种情况重试没有意义，客户端应当停掉隧道退出。
+var ErrUnauthorized = errors.New("控制台不再认这台设备的身份")
 
 // Client 是客户端与控制台之间的 HTTP 客户端。
 type Client struct {
@@ -150,6 +155,11 @@ func (c *Client) do(req *http.Request, out any) error {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return err
+	}
+
+	// 401 是身份问题，不是网络问题：重试多少次都一样。
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return ErrUnauthorized
 	}
 
 	if err := json.Unmarshal(body, out); err != nil {

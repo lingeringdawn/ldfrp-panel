@@ -362,3 +362,39 @@ func (r *Nodes) SetLiveEntries(ctx context.Context, id int64, httpPort, httpsPor
 
 	return err
 }
+// RotateFrpToken 换掉节点的 frp 认证令牌，并把配置版本推进一格。
+//
+// frp 的 token 是整台 frps 共用的，没有「按设备撤销」这回事。要让
+// 某台设备连不上，只能换掉它所在节点的令牌：新令牌随配置下发给
+// 其余设备，被撤销的那台拿不到，重连自然失败。
+func (r *Nodes) RotateFrpToken(ctx context.Context, id int64, token string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE nodes SET frp_token = ?, config_version = config_version + 1 WHERE id = ?`,
+		token, id)
+
+	return err
+}
+
+// IDsForDevice 返回某台设备的隧道分布在哪些节点上。
+func (r *Nodes) IDsForDevice(ctx context.Context, deviceID int64) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT node_id FROM tunnels WHERE device_id = ?`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var out []int64
+
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		out = append(out, id)
+	}
+
+	return out, rows.Err()
+}

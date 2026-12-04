@@ -348,6 +348,14 @@ func (s *Server) deviceRevoke(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashErr, "吊销失败")
 	}
 
+	// 光把控制台这边的记录标掉不够：设备手里的 frp 令牌还能连上节点，
+	// 隧道照常工作。
+	//
+	// 每台设备有自己的 frp 用户，撤销之后 frps 下次收到它登录时会来
+	// 问一句，这边回答「不认」——只影响这一台，同节点其他设备不受影响。
+	// 已经建立的那条连接由客户端自己收尾：心跳会连续被拒，它会把隧道
+	// 停掉并清掉本地缓存的配置。
+
 	http.Redirect(w, r, "/devices", http.StatusSeeOther)
 }
 

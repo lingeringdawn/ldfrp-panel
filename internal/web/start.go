@@ -22,6 +22,7 @@ func (s *Server) Start(ctx context.Context) error {
 		errc = make(chan error, 2)
 	)
 
+
 	serve := func(addr string, useTLS bool, handler http.Handler) error {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
@@ -309,4 +310,37 @@ func addrPortSuffix(addr, scheme string) string {
 	}
 
 	return ":" + port
+}
+// startInternalHandler 在回环地址上开一个端口，只服务 /api/frp/plugin。
+//
+// frps 与面板同进程，但它是按「外部 HTTP 插件」的协议来问的，所以要
+// 真有一个能连的地址。只听 127.0.0.1，端口由系统分配。
+func (s *Server) StartInternalHandler() error {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/frp/plugin", s.handleFrpPlugin)
+
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+
+	s.internalMu.Lock()
+	s.internalAddr = "http://" + ln.Addr().String()
+	s.internalMu.Unlock()
+
+	go func() {
+		_ = srv.Serve(ln)
+	}()
+
+	return nil
+}
+
+// InternalAddr 返回内部回调的地址，供 frps 配置插件。
+func (s *Server) InternalAddr() string {
+	s.internalMu.Lock()
+	defer s.internalMu.Unlock()
+
+	return s.internalAddr
 }

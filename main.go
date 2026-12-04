@@ -202,6 +202,11 @@ func run() error {
 
 	// 设置里启用了本机节点就激活面板自己的节点功能。
 	// 这里失败不阻断面板启动：面板本身还能用，只是这台机器不对外服务。
+	// 登录校验的回调端点要先起来：本机节点启动时 frps 就得知道去哪问。
+	if err := srv.StartInternalHandler(); err != nil {
+		logger.Warn("内部回调端点未能启动，设备撤销后的登录校验将不生效", "err", err)
+	}
+
 	if err := srv.StartLocal(logger); err != nil {
 		logger.Warn("本机节点未能激活", "err", err)
 	}

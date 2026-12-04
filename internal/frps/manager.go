@@ -38,6 +38,10 @@ type Manager struct {
 
 	log *slog.Logger
 
+	// pluginAddr 是面板自己的回调地址，frps 用它判断某台设备还能不能
+	// 登录。空字符串表示不校验（节点独立运行时没有面板可问）。
+	pluginAddr string
+
 	mu  sync.RWMutex
 	svc *server.Service
 	cfg *v1.ServerConfig
@@ -109,7 +113,7 @@ func (m *Manager) DashboardURL() (addr, user, pass string) {
 	return net.JoinHostPort("127.0.0.1", strconv.Itoa(m.dashPort)), dashUser, m.dashPass
 }
 
-func Build(node *store.Node, dashPort int, dashPass string) (*v1.ServerConfig, error) {
+func Build(node *store.Node, dashPort int, dashPass, pluginAddr string) (*v1.ServerConfig, error) {
 	if node == nil {
 		return nil, errors.New("节点为空")
 	}
@@ -157,6 +161,20 @@ func Build(node *store.Node, dashPort int, dashPass string) (*v1.ServerConfig, e
 		},
 	}
 
+	// 登录交给面板判一次。
+	//
+	// frp 的令牌是整台 frps 共用的，没有「按设备撤销」这回事。设备
+	// 各自有 frp 用户之后，面板就能在登录这一步回答「这台还认不认」，
+	// 撤销过的直接被拒，不用去动全局令牌。
+	if pluginAddr != "" {
+		cfg.HTTPPlugins = []v1.HTTPPluginOptions{{
+			Name: "panel",
+			Addr: pluginAddr,
+			Path: "/api/frp/plugin",
+			Ops:  []string{"Login", "NewProxy"},
+		}}
+	}
+
 	if node.FrpToken != "" {
 		cfg.Auth.Method = "token"
 		cfg.Auth.Token = node.FrpToken
@@ -180,7 +198,7 @@ func (m *Manager) Start(_ context.Context, node *store.Node) error {
 	port := pickDashPort()
 	pass := randomPassword()
 
-	cfg, err := Build(node, port, pass)
+	cfg, err := Build(node, port, pass, m.pluginAddr)
 	if err != nil {
 		return err
 	}
@@ -213,6 +231,12 @@ func (m *Manager) Start(_ context.Context, node *store.Node) error {
 
 		svc.Run(runCtx)
 	}()
+
+	if m.pluginAddr != "" {
+		m.log.Info("设备登录会先向面板确认身份", "回调", m.pluginAddr+"/api/frp/plugin")
+	} else {
+		m.log.Warn("未配置登录校验回调", "原因", "面板内部端点尚未就绪")
+	}
 
 	m.log.Info("内嵌 frps 已启动",
 		"bind", fmt.Sprintf("%s:%d", cfg.BindAddr, cfg.BindPort),
@@ -328,3 +352,13 @@ func parsePorts(spec string) ([]types.PortsRange, error) {
 
 // 让 io 被引用：Run 的日志重定向将来会用到。
 var _ io.Writer
+
+// SetPluginAddr 指定登录校验回调的地址。
+//
+// 面板在启动本机节点之前调用；独立节点不设，frps 就不做这一步校验。
+func (m *Manager) SetPluginAddr(addr string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.pluginAddr = addr
+}

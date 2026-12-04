@@ -620,6 +620,20 @@ func (s *Server) notifyLocalNode() {
 	go s.ReloadLocal(context.Background(), s.log)
 }
 
+// notifyNode 让某个节点尽快应用最新配置。
+//
+// 节点靠心跳周期感知变化，但换了令牌这种事不能等——本机节点直接
+// 重载，远端节点下一次心跳就会拿到新配置。
+func (s *Server) notifyNode(nodeID int64) {
+	s.local.mu.Lock()
+	isLocal := s.local.node != nil && s.local.node.ID == nodeID
+	s.local.mu.Unlock()
+
+	if isLocal {
+		s.notifyLocalNode()
+	}
+}
+
 // notifyDevice 通知某台设备配置有变化，让它重新拉取。
 func (s *Server) notifyDevice(deviceID *int64) {
 	if deviceID == nil || s.hub == nil {

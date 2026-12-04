@@ -151,3 +151,9 @@ func (r *Runtime) LivePorts() (httpPort, httpsPort int) {
 
 	return r.liveHTTP, r.liveHTTPS
 }
+// SetPluginAddr 指定 frps 登录校验的回调地址。
+//
+// 面板在启动本机节点之前调用；节点独立运行时没有面板可问，不设置。
+func (r *Runtime) SetPluginAddr(addr string) {
+	r.mgr.SetPluginAddr(addr)
+}

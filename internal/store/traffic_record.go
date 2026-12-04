@@ -148,7 +148,8 @@ func (r *TrafficRecorder) userIDOf(ctx context.Context, tx *sql.Tx, frpUser stri
 	var id int64
 
 	if err := tx.QueryRowContext(ctx,
-		`SELECT id FROM users WHERE frp_user = ?`, frpUser).Scan(&id); err != nil {
+		// 每台设备一个 frp 用户，流量归到设备所属的面板账号
+		`SELECT user_id FROM devices WHERE frp_user = ?`, frpUser).Scan(&id); err != nil {
 		return 0
 	}
 

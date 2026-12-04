@@ -199,6 +199,26 @@ func loop(
 			err := beat(ctx, client, stateStore, state, rt, log)
 
 			if err != nil {
+				// 身份不被认了（设备被撤销、被删除）：重试没有意义，
+				// 继续跑只会让隧道一直挂着。界面上说撤销后立刻断开，
+				// 不能只是把控制台那边的记录标掉。
+				if errors.Is(err, ErrUnauthorized) {
+					log.Error("控制台不再认这台设备的身份，停止隧道并清除本地配置",
+						"原因", "设备可能已被撤销或删除，需要重新添加并绑定")
+
+					rt.stop()
+
+					// 缓存要一起清掉。留着它，服务管理器把进程拉起来之后
+					// 又会照着那份配置把隧道重建一遍——撤销就没意义了。
+					state.Spec = nil
+
+					if err := stateStore.Save(state); err != nil {
+						log.Warn("清除本地配置失败", "err", err)
+					}
+
+					return nil
+				}
+
 				failures++
 
 				// 前三次每次都记，之后每 10 次记一次：

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -15,6 +16,9 @@ type Device struct {
 	Name         string
 	MachineID    *string
 	Prefix       string
+	// FrpUser 是这台设备在 frps 上的身份，和面板账号无关。
+	// 每台设备各自一个，撤销一台就作废它自己那一个。
+	FrpUser      string
 	Platform     string
 	AgentVersion string
 	LastSeenAt   *string
@@ -40,14 +44,14 @@ type Devices struct {
 func NewDevices(db *DB) *Devices { return &Devices{db: db} }
 
 const deviceColumns = `id, user_id, name, machine_id, prefix, platform,
-	agent_version, last_seen_at, revoked_at, created_at`
+	agent_version, last_seen_at, revoked_at, created_at, frp_user`
 
 func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
 	var d Device
 
 	err := row.Scan(
 		&d.ID, &d.UserID, &d.Name, &d.MachineID, &d.Prefix, &d.Platform,
-		&d.AgentVersion, &d.LastSeenAt, &d.RevokedAt, &d.CreatedAt,
+		&d.AgentVersion, &d.LastSeenAt, &d.RevokedAt, &d.CreatedAt, &d.FrpUser,
 	)
 	if err != nil {
 		return nil, err
@@ -122,10 +126,14 @@ func (r *Devices) Create(ctx context.Context, userID int64, name, machineID, pla
 		machine = machineID
 	}
 
+	// 每台设备一个独立的 frp 身份，和面板账号分开：
+	// 撤销这台只作废它自己，不影响同账号下的其他设备。
+	frpUser := "d_" + randomHex(6)
+
 	res, err := r.db.ExecContext(ctx, `
-		INSERT INTO devices (user_id, name, machine_id, token_hash, prefix, platform, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, userID, name, machine, HashToken(raw), raw[:12], platform, Now())
+		INSERT INTO devices (user_id, name, machine_id, token_hash, prefix, platform, created_at, frp_user)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, userID, name, machine, HashToken(raw), raw[:12], platform, Now(), frpUser)
 	if err != nil {
 		return nil, "", fmt.Errorf("创建设备失败：%w", err)
 	}
@@ -216,4 +224,42 @@ func randomHex(n int) string {
 	}
 
 	return hex.EncodeToString(buf)
+}
+
+// FrpUserActive 判断某个 frp 用户当前是否有资格登录 frps。
+//
+// 撤销之后返回 false：那台设备即使手里还留着旧的 frp 令牌，重连也会
+// 被 frps 的登录回调拒掉。
+func (r *Devices) FrpUserActive(ctx context.Context, frpUser string) (bool, error) {
+	if frpUser == "" {
+		return false, nil
+	}
+
+	var n int
+
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM devices WHERE frp_user = ? AND revoked_at IS NULL`,
+		frpUser).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+
+	return n > 0, nil
+}
+
+// ByFrpUser 按 frp 身份找设备，用于流量归属。
+func (r *Devices) ByFrpUser(ctx context.Context, frpUser string) (*Device, error) {
+	row := r.db.QueryRowContext(ctx,
+		`SELECT `+deviceColumns+` FROM devices WHERE frp_user = ?`, frpUser)
+
+	d, err := scanDevice(row)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	return d, nil
 }
