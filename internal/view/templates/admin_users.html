@@ -42,7 +42,7 @@
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn ghost sm" type="submit">重置流量</button>
             </form>
-            {{if ne .User.ID $.Me.ID}}
+            {{if and (ne .User.ID $.Me.ID) (ne .User.GroupName "admin")}}
             <form method="post" action="/admin/users/{{.User.ID}}/delete" class="inline"
                   data-confirm="删除 {{.User.Username}}？该用户的隧道、设备和会话都会一并清掉，不能恢复。">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

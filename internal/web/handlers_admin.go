@@ -379,8 +379,7 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 // adminUserDelete 删除一个用户。
 //
-// 两道保护：不能删自己（会立刻失去后台），不能删掉最后一个管理员
-// （会再也进不来）。两条都是删完才发现就晚了的情况。
+// 管理员不在可删范围内，另外也不能删自己。
 func (s *Server) adminUserDelete(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
 		http.Error(w, "表单已过期", http.StatusForbidden)
@@ -412,21 +411,16 @@ func (s *Server) adminUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 管理员一律不能删。
+	//
+	// 只拦「最后一个管理员」不够：管理员之间互相删可以一路删到只剩一个，
+	// 中途误删一个也是要重建账号、重新分组的麻烦事。这个身份本来就该
+	// 由部署或提权产生，不该被后台的删除按钮改掉。
 	if target.GroupName == "admin" {
-		n, err := s.users.CountAdmins(ctx)
-		if err != nil {
-			setFlash(w, flashErr, "删除失败："+err.Error())
-			adminRedirect(w, r, "/admin/users")
+		setFlash(w, flashErr, "管理员账号不能删除")
+		adminRedirect(w, r, "/admin/users")
 
-			return
-		}
-
-		if n <= 1 {
-			setFlash(w, flashErr, "这是最后一个管理员，删掉就进不了后台了")
-			adminRedirect(w, r, "/admin/users")
-
-			return
-		}
+		return
 	}
 
 	if err := s.users.Delete(ctx, id); err != nil {
