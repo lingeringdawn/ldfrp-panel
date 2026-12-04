@@ -190,19 +190,19 @@ func checkTunnelCert(ctx context.Context, r *diag.Report, o PanelOptions) {
 			r.Fail(id, title,
 				"还没有证书",
 				"这台节点上的 HTTP / HTTPS 隧道无法提供可信的 TLS",
-				"在「设置」的「隧道证书」里为这台节点申请")
+				"在「节点」页展开这台节点，在「隧道证书」里申请")
 
 		case daysLeft <= 0:
 			r.Fail(id, title,
 				fmt.Sprintf("证书 %s 已过期", notAfter),
 				"访问这台节点上的隧道会看到证书错误",
-				"在「设置」的「隧道证书」里重新验证")
+				"在「节点」页展开这台节点，在「隧道证书」里重新验证")
 
 		case daysLeft <= 30:
 			r.Warn(id, title,
 				fmt.Sprintf("证书 %s 到期，还有 %d 天", notAfter, daysLeft),
 				"泛域名证书只能用 DNS 验证续期",
-				"在「设置」的「隧道证书」里重新验证")
+				"在「节点」页展开这台节点，在「隧道证书」里重新验证")
 
 		default:
 			r.OKCheck(id, title,

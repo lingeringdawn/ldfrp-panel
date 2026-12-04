@@ -102,7 +102,9 @@ jobs:
           # 手动触发时没有 tag，用输入的版本号命名
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
-          files: dist/*
+          files: |
+            dist/*
+            scripts/install-panel.sh
           generate_release_notes: true
           body: |
             单二进制发布。控制台、节点、客户端都是同一个文件，用 `--mode` 区分角色。

@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"os/signal"
 	"syscall"
 	"time"
@@ -149,9 +150,12 @@ func run() error {
 	}
 
 	// 初始管理员：管理侧只认这个账号，不靠注册产生
+	var initialPass string
+
 	if created, pass, err := srv.EnsureAdmin(ctx, logger); err != nil {
 		return fmt.Errorf("初始化管理员失败：%w", err)
 	} else if created {
+		initialPass = pass
 		fmt.Fprintf(os.Stderr, "\n  管理员账号已创建\n    账号：%s\n    密码：%s\n  请登录后立即修改密码。\n\n",
 			orNone(cfg.AdminUser), pass)
 		logger.Info("已创建初始管理员", "user", orNone(cfg.AdminUser))
@@ -191,7 +195,45 @@ func run() error {
 	go housekeeping(ctx, logger, db, settings, sessions,
 		store.NewLoginAttempts(db), store.NewDeployTokens(db))
 
+	// 下一步该干什么，这里说清楚。启动日志是部署者一定会看到的地方，
+	// 让他自己去猜「然后呢」不合适。
+	logger.Info("浏览器打开控制台", "地址", consoleURL(cfg))
+
+	if initialPass != "" {
+		logger.Info("用下面这组账密登录，登录后请立即修改密码",
+			"账号", orNone(cfg.AdminUser), "密码", initialPass)
+	}
+
+	logger.Info("之后在「节点」页启用本机节点或添加远程节点，节点提供真正的穿透出口")
+
 	return srv.Start(ctx)
+}
+
+// consoleURL 拼出控制台的访问地址，用来在启动时告诉部署者打开哪个。
+func consoleURL(cfg *config.Config) string {
+	host := cfg.Domain
+	if host == "" {
+		// 没配域名就不知道从哪个地址访问：启动时探测公网 IP 要多等一次
+		// 网络请求，不如把这个位置留出来
+		host = "<这台机器的地址>"
+	}
+
+	port := ""
+	if i := strings.LastIndex(cfg.Listen, ":"); i >= 0 {
+		port = cfg.Listen[i:]
+	}
+
+	scheme := "http"
+	if cfg.Domain != "" {
+		scheme = "https"
+	}
+
+	// 443 / 80 不用写端口
+	if (scheme == "https" && port == ":443") || (scheme == "http" && port == ":80") {
+		port = ""
+	}
+
+	return scheme + "://" + host + port
 }
 
 // setupCert 按配置选择证书来源。

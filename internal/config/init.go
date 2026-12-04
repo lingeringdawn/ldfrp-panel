@@ -187,8 +187,8 @@ func printNextSteps(out io.Writer, f *File, path string) {
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "  第一次打开面板用启动日志里打印的密码登录，或者在启动时加 --admin-password 指定。")
 		fmt.Fprintln(out)
-		fmt.Fprintln(out, "  剩下的都在面板里配：隧道域名后缀在「节点」页按节点填，")
-		fmt.Fprintln(out, "  隧道证书在「设置 → 隧道证书」里申请，配完立刻生效。")
+		fmt.Fprintln(out, "  剩下的都在面板里配：「节点」页里给每台节点填域名后缀、申请隧道证书，")
+		fmt.Fprintln(out, "  「设备」页生成安装命令，配完立刻生效。")
 	}
 
 	if os.Geteuid() == 0 && dirExists("/run/systemd/system") {

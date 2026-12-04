@@ -227,6 +227,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /diagnostics/run", s.runDiagnostics)
 	// 本机节点：启用面板自身的节点功能
 	s.mux.HandleFunc("POST /nodes/local", s.requireAdmin(s.nodeLocalSave))
+	s.mux.HandleFunc("GET /install-panel.sh", s.installPanelScript)
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
 	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)
 	s.mux.HandleFunc("GET /install-agent.ps1", s.installAgentPS1)
