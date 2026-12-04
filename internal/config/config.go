@@ -223,7 +223,7 @@ func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("ldfrpd", flag.ContinueOnError)
 
 	var (
-		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ":8443"), "控制台监听地址")
+		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ""), "控制台监听地址，留空按是否有域名选 443 或 80")
 	httpListen = fs.String("http-listen", envOr("LDFRP_HTTP_LISTEN", ""), "明文监听地址，配了域名时用它接 80 端口")
 		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
 		// 域名、ACME 邮箱、隧道后缀、下载源写在配置文件里，由首次启动的
@@ -304,6 +304,24 @@ func Load(args []string) (*Config, error) {
 		applyFile(cfg, fileCfg, visitedFlags(fs))
 		cfg.Mode = normalizeMode(cfg.Mode, cfg.Mode == ModeNode)
 		cfg.NodeMode = cfg.Mode == ModeNode
+	}
+
+	// 没指定监听地址时按有没有域名选默认：
+	//
+	//   有域名   ：443（HTTPS），浏览器里直接输域名就能进
+	//   没有域名 ：随机端口，启动时打印出来
+	//
+	// 没有域名时面板只能是 HTTP，占着 80 或 8443 都不合适：80 经常被
+	// 别的服务占着，固定端口又容易被扫到。交给系统分配一个空闲端口，
+	// 只在日志里告诉你，够用。
+	//
+	// 想固定端口就显式指定 --listen，地址里带上端口即可。
+	if cfg.Listen == "" {
+		if cfg.Domain != "" {
+			cfg.Listen = ":443"
+		} else {
+			cfg.Listen = ":0"
+		}
 	}
 
 	if cfg.DataDir == "" {

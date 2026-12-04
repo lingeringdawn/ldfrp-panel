@@ -90,3 +90,20 @@ func (s *Server) TunnelSuffixes(ctx context.Context) []string {
 
 	return out
 }
+
+// tunnelHostExists 判断某个域名是不是某条隧道的访问地址。
+//
+// 透传只对真正存在的隧道开放：否则任何域名都能借这个口子摸到节点的
+// 内部端口。
+func (s *Server) tunnelHostExists(ctx context.Context, host string) bool {
+	if s.tunnels == nil {
+		return false
+	}
+
+	t, err := s.tunnels.FindByHost(ctx, host)
+	if err != nil || t == nil {
+		return false
+	}
+
+	return true
+}

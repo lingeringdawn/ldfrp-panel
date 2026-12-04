@@ -15,7 +15,7 @@ set -eu
 VERSION="latest"
 SOURCE="https://github.com/lingeringdawn/ldfrp-panel/releases/download/v{version}/ldfrpd-{os}-{arch}"
 
-LISTEN=":8443"
+LISTEN=""
 DOMAIN=""
 EMAIL=""
 DATA_DIR="/var/lib/ldfrp"
@@ -29,7 +29,7 @@ usage() {
 用法：install-panel.sh [选项]
 
   --version VER        要安装的版本（默认 latest）
-  --listen ADDR        控制台监听地址（默认 :8443）
+  --listen ADDR        控制台监听地址（默认：有域名 443，没域名由系统分配）
   --domain DOMAIN      面板域名；公网访问要配，不配只提供 HTTP
   --email EMAIL        ACME 邮箱，可留空
   --data DIR           数据目录（默认 /var/lib/ldfrp）
@@ -147,6 +147,7 @@ else
 # 改完需要重启服务：systemctl restart ldfrpd
 
 # 控制台监听地址
+# 留空表示：配了域名走 443，没配域名由系统分配一个并记住
 listen = '$LISTEN'
 
 # 数据目录，数据库和隧道证书都在这里

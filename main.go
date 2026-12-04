@@ -205,7 +205,16 @@ func run() error {
 
 	// 下一步该干什么，这里说清楚。启动日志是部署者一定会看到的地方，
 	// 让他自己去猜「然后呢」不合适。
-	// 配了域名就默认再接一个 80：证书校验、HTTP 隧道、跳转都要用它。
+	// 没有域名时端口是系统分配的，但分配一次就记住：每次重启换端口
+	// 等于每次都让用户去翻日志找新地址。
+	if cfg.Listen == ":0" {
+		if saved := settings.Get("panel.listen"); saved != "" {
+			cfg.Listen = saved
+		}
+	}
+
+	// 有域名时再补一个 80：让 http://域名 也能访问隧道、也能跳转到 HTTPS。
+	// 没域名时不加——那个 listen 本身就是 HTTP。
 	if cfg.Domain != "" && cfg.HTTPListen == "" {
 		cfg.HTTPListen = ":80"
 	}

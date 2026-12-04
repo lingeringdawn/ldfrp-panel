@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"context"
 	"database/sql"
 	"fmt"
@@ -332,4 +333,20 @@ func (r *Tunnels) SetEnabled(ctx context.Context, id int64, enabled bool) error 
 		`UPDATE tunnels SET enabled = ? WHERE id = ?`, boolInt(enabled), id)
 
 	return err
+}
+// FindByHost 按访问域名找隧道。HTTPS 隧道透传前用它确认域名真实存在。
+func (r *Tunnels) FindByHost(ctx context.Context, domain string) (*Tunnel, error) {
+	row := r.db.QueryRowContext(ctx,
+		`SELECT `+tunnelColumns+` FROM tunnels WHERE domain = ? AND enabled = 1 LIMIT 1`, domain)
+
+	t, err := scanTunnel(row)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	return t, nil
 }

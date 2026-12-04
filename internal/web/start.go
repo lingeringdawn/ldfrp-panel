@@ -2,10 +2,10 @@ package web
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,8 +28,25 @@ func (s *Server) Start(ctx context.Context) error {
 			return err
 		}
 
+		// 端口是系统分配的话，记下来供下次重启复用。
+		// 换端口等于每次都让用户去翻日志找新地址。
+		if s.cfg.Listen == ":0" && s.settings != nil {
+			if port := addrPort(ln.Addr().String()); port != "" {
+				if err := s.settings.Set(context.Background(), "panel.listen", ":"+port); err != nil {
+					s.log.Warn("记录监听端口失败", "err", err)
+				}
+			}
+		}
+
 		if useTLS {
-			ln = tls.NewListener(ln, s.tlsCfg)
+			// 不直接用 tls.NewListener：443 上还有 HTTPS 隧道要走
+			// 透传，必须按 SNI 把连接分开
+			ln = &sniDispatch{
+				Listener:    ln,
+				tlsCfg:      s.tlsCfg,
+				passthrough: s.passthroughTarget,
+				log:         s.log,
+			}
 		}
 
 		srv := &http.Server{
@@ -43,11 +60,25 @@ func (s *Server) Start(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 
-			s.log.Info("控制台已就绪",
+			scheme := "http"
+			if useTLS {
+				scheme = "https"
+			}
+
+			attrs := []any{
 				"addr", ln.Addr().String(),
 				"tls", useTLS,
 				"domain", s.cfg.Domain,
-			)
+			}
+
+			// 随机端口时这行日志就是唯一的入口说明，直接给可访问的地址
+			if host := s.cfg.Domain; host != "" {
+				attrs = append(attrs, "打开", scheme+"://"+host)
+			} else if port := addrPort(ln.Addr().String()); port != "" {
+				attrs = append(attrs, "打开", scheme+"://<这台机器的地址>:"+port)
+			}
+
+			s.log.Info("控制台已就绪", attrs...)
 
 			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errc <- err
@@ -218,4 +249,52 @@ func normalizeRequestHost(host string) string {
 	}
 
 	return strings.TrimSuffix(h, ".")
+}
+
+// passthroughTarget 判断某个 SNI 要不要原样透传给节点。
+//
+// 只有 HTTPS 隧道走这条路：它是端到端加密的，面板一旦终止 TLS，
+// 那层保护就没了。
+func (s *Server) passthroughTarget(sni string) (string, bool) {
+	if sni == "" || s.isPanelHost(sni) {
+		return "", false
+	}
+
+	backend := s.httpsTunnelBackend(sni)
+	if backend == "" {
+		return "", false
+	}
+
+	return backend, true
+}
+
+// httpsTunnelBackend 返回某个域名该透传到哪个地址，不需要透传时返回空。
+func (s *Server) httpsTunnelBackend(host string) string {
+	s.local.mu.Lock()
+	n := s.local.node
+	s.local.mu.Unlock()
+
+	if n == nil || n.VhostHTTPSPort <= 0 {
+		return ""
+	}
+
+	if s.tunnelLookup != nil && !s.tunnelLookup(host) {
+		return ""
+	}
+
+	return "127.0.0.1:" + strconv.Itoa(n.VhostHTTPSPort)
+}
+
+// SetTunnelLookup 注入「这个域名有没有对应的隧道」的判断。
+func (s *Server) SetTunnelLookup(fn func(host string) bool) {
+	s.tunnelLookup = fn
+}
+// addrPort 从监听地址里取出端口。
+func addrPort(addr string) string {
+	i := strings.LastIndex(addr, ":")
+	if i < 0 {
+		return ""
+	}
+
+	return addr[i+1:]
 }
