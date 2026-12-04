@@ -368,20 +368,6 @@ func (s *Server) nodeCertView(n *store.Node) map[string]any {
 		return v
 	}
 
-	// 面板统一入口时，本机节点的 HTTPS 走的是面板那张证书。
-	// 只查节点自己的隧道证书会显示「无证书」，而访问其实是通的。
-	if s.panelCerts != nil && s.panelCerts.Covers(suffix) {
-		if notAfter, daysLeft, ok := s.panelCerts.Expiry(); ok {
-			v["HasCert"] = true
-			v["Source"] = "panel"
-			v["NotAfter"] = notAfter.Format("2006-01-02")
-			v["DaysLeft"] = daysLeft
-			v["Expiring"] = daysLeft <= 30
-			v["Expired"] = daysLeft <= 0
-
-			return v
-		}
-	}
 
 	st := s.tunnelCerts.Status(suffix)
 
