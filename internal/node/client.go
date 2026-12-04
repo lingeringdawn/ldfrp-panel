@@ -4,14 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
 	"strings"
+
 	"time"
 )
+
+// ErrUnauthorized 表示控制台不认这份身份：设备被撤销、令牌换过，
+// 或者节点被删了。这种情况重试没有意义，客户端应当停下来。
+var ErrUnauthorized = errors.New("控制台不再认这台设备的身份")
 
 // Client 是节点与控制台之间的 HTTP 客户端。
 //
@@ -193,6 +199,12 @@ func (c *Client) do(req *http.Request, out any) error {
 		return fmt.Errorf("连接控制台失败：%w", err)
 	}
 	defer resp.Body.Close()
+
+	// 401 / 403 是身份问题，不是网络问题：重试多少次都一样。
+	// 单独分出来，调用方才能停掉正在跑的隧道，而不是一直挂着。
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return ErrUnauthorized
+	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {

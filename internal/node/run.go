@@ -294,6 +294,18 @@ func heartbeatLoop(
 			})
 
 			if err != nil {
+				// 身份不被认了（设备被撤销、节点被删）：重试没有意义，
+				// 而且继续跑会把隧道一直挂着——界面上说撤销后立刻断开，
+				// 不能只是把面板那边的记录标掉。
+				if errors.Is(err, ErrUnauthorized) {
+					log.Error("控制台不再认这台设备的身份，停止隧道",
+						"原因", "设备可能已被撤销或删除，需要重新添加并绑定")
+
+					rt.Stop()
+
+					return nil
+				}
+
 				failures++
 
 				// 前三次每次都记，之后每 10 次记一次：
