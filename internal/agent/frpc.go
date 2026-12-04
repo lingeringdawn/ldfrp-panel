@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"github.com/fatedier/frp/pkg/config/types"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -94,10 +95,13 @@ func configKey(spec *Spec, frpUser string) string {
 
 	fmt.Fprintf(h, "%s|%s|%d|", spec.Node.Addr, frpUser, spec.Node.BindPort)
 
+	// 指纹要覆盖所有会影响 frpc 行为的字段。漏掉一个，改它就等于
+	// 没改——算出来还是旧指纹，frpc 不会重建，新配置永远不生效。
 	for _, t := range spec.Tunnels {
-		fmt.Fprintf(h, "%s,%s,%s,%d,%d,%s,%s,%s,%v,%v;",
+		fmt.Fprintf(h, "%s,%s,%s,%d,%d,%s,%s,%s,%v,%v,%s;",
 			t.Name, t.Type, t.LocalIP, t.LocalPort, t.RemotePort,
-			t.Domain, t.Locations, t.HostHeader, t.Encryption, t.Compression)
+			t.Domain, t.Locations, t.HostHeader, t.Encryption, t.Compression,
+			t.BandwidthLimit)
 	}
 
 	return hex.EncodeToString(h.Sum(nil))
@@ -160,6 +164,12 @@ func buildProxy(t Tunnel) v1.ProxyConfigurer {
 			UseEncryption:  t.Encryption,
 			UseCompression: t.Compression,
 		},
+	}
+
+	// 限速放在服务端执行：客户端那份配置在用户机器上，改掉就失效了。
+	if q, err := types.NewBandwidthQuantity(t.BandwidthLimit); err == nil && q.Bytes() > 0 {
+		base.Transport.BandwidthLimit = q
+		base.Transport.BandwidthLimitMode = types.BandwidthLimitModeServer
 	}
 
 	switch t.Type {

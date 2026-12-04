@@ -103,12 +103,9 @@
                   <input name="level" type="number" value="{{.Group.Level}}">
                 </label>
                 <label class="field">
-                  <span>下行限速 Kbps<span class="opt">（0 不限）</span></span>
+                  <span>限速 Kbps<span class="opt">（0 不限）</span></span>
                   <input name="outbound_kbps" type="number" value="{{.Group.OutboundKbps}}">
-                </label>
-                <label class="field">
-                  <span>上行限速 Kbps<span class="opt">（0 不限）</span></span>
-                  <input name="inbound_kbps" type="number" value="{{.Group.InboundKbps}}">
+                  <em class="hint">按出方向限，在节点上执行，客户端改不了</em>
                 </label>
               </div>
               <p class="hint">改完只影响之后新建的用户；已有用户需要单独切换组才会套用新配额。</p>

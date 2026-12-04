@@ -41,6 +41,9 @@ type Tunnel struct {
 	HostHeader  string `json:"host_header"`
 	Encryption  bool   `json:"use_encryption"`
 	Compression bool   `json:"use_compression"`
+
+	// BandwidthLimit 是出方向限速，形如 "256KB"，空表示不限
+	BandwidthLimit string `json:"bandwidth_limit,omitempty"`
 }
 
 // State 是客户端需要跨重启保留的信息。

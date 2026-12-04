@@ -1,7 +1,10 @@
 package web
 
 import (
+	"crypto/sha256"
+	"strconv"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -140,6 +143,10 @@ type AgentTunnel struct {
 	HostHeader string `json:"host_header,omitempty"`
 	Encryption bool   `json:"use_encryption"`
 	Compression bool  `json:"use_compression"`
+
+	// BandwidthLimit 是这条隧道的出方向限速，形如 "256KB"。
+	// 空表示不限。frp 只有单值限速，入方向那个字段不参与。
+	BandwidthLimit string `json:"bandwidth_limit,omitempty"`
 }
 
 // AgentNode 是客户端要连的节点信息。
@@ -253,6 +260,9 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 			HostHeader:  derefString(t.HostHeader),
 			Encryption:  t.UseEncryption,
 			Compression: t.UseCompression,
+
+			// 限速跟着账号配额走：改了配额，下次心跳就生效
+			BandwidthLimit: bandwidthQuantity(user.OutboundKbps),
 		})
 	}
 
@@ -302,24 +312,25 @@ func (s *Server) nodeForDevice(ctx context.Context, deviceID int64, user *store.
 // 内容变了版本就变，客户端据此决定要不要重建 frpc。
 // 必须把节点信息也算进去：节点地址或端口改了，隧道没变，
 // 客户端也得重新连——否则它会一直连旧地址。
+// configVersionOf 把下发内容算成一个版本号，客户端据此判断要不要重建。
+//
+// 必须覆盖全部字段。原来逐字段累加，加新字段时忘了同步，改它就不生效
+// ——限速就是这么丢的：配置变了，版本没变，客户端认为无事发生。
+//
+// 这里直接对完整内容做哈希，以后再加字段不需要记得来改这。
 func configVersionOf(node *AgentNode, tunnels []AgentTunnel) int {
-	v := 17
-
-	if node != nil {
-		v = v*31 + len(node.Addr) + node.BindPort + len(node.FrpToken)
+	buf, err := json.Marshal(struct {
+		Node    *AgentNode
+		Tunnels []AgentTunnel
+	}{node, tunnels})
+	if err != nil {
+		return 0
 	}
 
-	for _, t := range tunnels {
-		v = v*31 + len(t.Name) + t.LocalPort + t.RemotePort
-		v = v*31 + int(t.Type[0])
-		v = v*31 + len(t.Domain)
-	}
+	sum := sha256.Sum256(buf)
 
-	if v < 0 {
-		v = -v
-	}
-
-	return v
+	// 取前 4 字节并抹掉符号位：这个值要经过 JSON 往返，正数最省事
+	return int(binary.BigEndian.Uint32(sum[:4]) & 0x7fffffff)
 }
 
 func derefInt(v *int) int {
@@ -340,3 +351,18 @@ func derefString(v *string) string {
 
 // 引用 frpc 包，客户端配置格式与这里保持一致。
 var _ = frpc.Render
+
+// bandwidthQuantity 把 kbps 换算成 frp 认的限速字符串。
+//
+// frp 只接受 "<n>KB" 或 "<n>MB"，单位是字节每秒；入参是千比特每秒，
+// 先换成字节再按 KB 写。0 或负数表示不限，返回空串。
+func bandwidthQuantity(kbps int) string {
+	if kbps <= 0 {
+		return ""
+	}
+
+	// kbps → 字节/秒：千比特 ÷ 8 × 1000
+	bytesPerSec := float64(kbps) * 125
+
+	return strconv.FormatFloat(bytesPerSec/1024, 'f', 2, 64) + "KB"
+}
