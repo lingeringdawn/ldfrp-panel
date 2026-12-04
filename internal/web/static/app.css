@@ -679,3 +679,5 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
 
 .table.nested td { padding: 8px 12px; font-size: 13px; }
 .table.nested td:first-child { padding-left: 16px; }
+/* 从证书操作的跳转回来时，区块别顶到导航下面 */
+.card[id] { scroll-margin-top: 72px; }
