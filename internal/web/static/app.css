@@ -670,3 +670,12 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
 .cert-dns { margin: 14px 0 0; }
 .cert-dns td:first-child { width: 64px; color: var(--muted, #6b7280); }
 .cert-dns code.wrap { word-break: break-all; }
+/* 设备页展开的隧道列表 */
+.table.nested {
+  margin: 4px 0 8px;
+  background: var(--bg-soft, #f9fafb);
+  border-radius: 8px;
+}
+
+.table.nested td { padding: 8px 12px; font-size: 13px; }
+.table.nested td:first-child { padding-left: 16px; }

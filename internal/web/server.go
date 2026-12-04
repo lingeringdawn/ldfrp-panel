@@ -184,6 +184,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /devices/{id}/upgrade", s.requireUser(s.deviceUpgrade))
 	s.mux.HandleFunc("POST /devices/{id}/rebind", s.requireUser(s.deviceRebind))
 	s.mux.HandleFunc("POST /devices/{id}/revoke", s.requireUser(s.deviceRevoke))
+	s.mux.HandleFunc("POST /devices/{id}/toggle", s.requireUser(s.deviceToggle))
 	s.mux.HandleFunc("POST /devices/{id}/uninstall", s.requireUser(s.deviceUninstall))
 
 	// 隧道

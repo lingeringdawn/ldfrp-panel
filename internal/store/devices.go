@@ -23,6 +23,8 @@ type Device struct {
 	AgentVersion string
 	LastSeenAt   *string
 	RevokedAt    *string
+	// DisabledAt 非空表示这台设备被临时停用：frpc 停掉，配置保留
+	DisabledAt *string
 	CreatedAt    string
 }
 
@@ -44,14 +46,14 @@ type Devices struct {
 func NewDevices(db *DB) *Devices { return &Devices{db: db} }
 
 const deviceColumns = `id, user_id, name, machine_id, prefix, platform,
-	agent_version, last_seen_at, revoked_at, created_at, frp_user`
+	agent_version, last_seen_at, revoked_at, created_at, frp_user, disabled_at`
 
 func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
 	var d Device
 
 	err := row.Scan(
 		&d.ID, &d.UserID, &d.Name, &d.MachineID, &d.Prefix, &d.Platform,
-		&d.AgentVersion, &d.LastSeenAt, &d.RevokedAt, &d.CreatedAt, &d.FrpUser,
+		&d.AgentVersion, &d.LastSeenAt, &d.RevokedAt, &d.CreatedAt, &d.FrpUser, &d.DisabledAt,
 	)
 	if err != nil {
 		return nil, err
@@ -262,4 +264,20 @@ func (r *Devices) ByFrpUser(ctx context.Context, frpUser string) (*Device, error
 	}
 
 	return d, nil
+}
+// Disabled 表示这台设备被临时停用。
+func (d *Device) Disabled() bool { return d.DisabledAt != nil }
+
+// SetDisabled 停用或恢复一台设备。
+func (r *Devices) SetDisabled(ctx context.Context, id int64, disabled bool) error {
+	var v any
+
+	if disabled {
+		v = Now()
+	}
+
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE devices SET disabled_at = ? WHERE id = ?`, v, id)
+
+	return err
 }

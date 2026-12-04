@@ -37,17 +37,36 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	rows := make([]map[string]any, 0, len(list))
 
 	for _, d := range list {
-		n := 0
+		var ts []*store.Tunnel
 
-		if ts, err := s.tunnels.ListByDevice(ctx, user.ID, d.ID); err == nil {
-			n = len(ts)
+		if got, err := s.tunnels.ListByDevice(ctx, user.ID, d.ID); err == nil {
+			ts = got
+		}
+
+		// 隧道列表也带上：设备页要能直接启停，不必再跳到隧道页去找
+		tunnelRows := make([]map[string]any, 0, len(ts))
+
+		for _, t := range ts {
+			share := ""
+
+			if n, err := s.nodes.Find(ctx, t.NodeID); err == nil && n != nil {
+				share = n.ShareURL(t)
+			}
+
+			tunnelRows = append(tunnelRows, map[string]any{
+				"Tunnel":    t,
+				"TypeLabel": strings.ToUpper(t.Type),
+				"ShareURL":  share,
+			})
 		}
 
 		rows = append(rows, map[string]any{
-			"Device": d,
-			"Tunnels": n,
+			"Device":     d,
+			"Tunnels":    len(ts),
+			"TunnelList": tunnelRows,
 			"Online":   d.Online(store.NodeOnlineWindow),
 			"Revoked":  d.RevokedAt != nil,
+			"Disabled": d.Disabled(),
 			"LastSeen": humanAgo(d.LastSeenAt),
 			// 客户端版本落后于面板时提示更新
 			"Outdated": d.AgentVersion != "" && d.AgentVersion != s.version,
@@ -457,4 +476,50 @@ func (s *Server) fallbackHint(dev *store.Device) (title, hint string) {
 
 	return "设备当前不在线，需要在那台机器上执行",
 		"设备连不上面板，无法直接下发指令。"
+}
+// deviceToggle 停用或恢复一台设备。
+//
+// 停用不是撤销：身份和配置都留着，心跳会告诉客户端把 frpc 停下来，
+// 恢复之后继续用，不需要重新绑定。
+func (s *Server) deviceToggle(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	user := userFrom(r)
+
+	dev, err := s.devices.Find(r.Context(), id)
+	if err != nil || dev.UserID != user.ID {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	disabled := dev.DisabledAt == nil
+
+	if err := s.devices.SetDisabled(r.Context(), id, disabled); err != nil {
+		s.log.Error("停用设备失败", "err", err)
+		setFlash(w, flashErr, "操作失败")
+
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+
+		return
+	}
+
+	if disabled {
+		setFlash(w, flashOK, "已停用，客户端会断开")
+	} else {
+		setFlash(w, flashOK, "已恢复")
+	}
+
+	http.Redirect(w, r, "/devices", http.StatusSeeOther)
 }

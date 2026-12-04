@@ -222,6 +222,18 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 设备被临时停用：不下发隧道，客户端会把 frpc 停掉
+	if dev.Disabled() {
+		writeJSON(w, http.StatusOK, agentHeartbeatResp{
+			OK:            true,
+			Disabled:      true,
+			Reason:        "这台设备已停用，恢复后继续工作",
+			ConfigVersion: -1,
+		})
+
+		return
+	}
+
 	// 流量超额时不再下发隧道：客户端拿到空配置会把 frpc 停掉，
 	// 隧道随之断开。比起只在前端标个红字，这才是真的约束。
 	if user.OverTraffic() {

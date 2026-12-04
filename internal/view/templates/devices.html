@@ -58,13 +58,33 @@
           </td>
           <td data-conn="{{.Device.ID}}">
             {{if .Revoked}}<span class="pill off">已撤销</span>
+            {{else if .Disabled}}<span class="pill warn">已停用</span>
             {{else if .Online}}<span class="pill ok">在线</span>
             {{else}}<span class="pill off">离线</span>{{end}}
           </td>
-          <td>{{.Tunnels}}</td>
+          <td>
+            {{if .TunnelList}}
+            <button class="btn ghost sm" type="button"
+                    onclick="document.getElementById('dt-{{.Device.ID}}').hidden = !document.getElementById('dt-{{.Device.ID}}').hidden">
+              {{.Tunnels}} 条
+            </button>
+            {{else}}
+            <span class="muted">—</span>
+            {{end}}
+          </td>
           <td><span class="hint" style="font-size:12px">{{.LastSeen}}</span></td>
           <td class="cmd-state" data-device="{{.Device.ID}}"></td>
           <td class="right">
+            {{if not .Revoked}}
+            <form method="post" action="/devices/{{.Device.ID}}/toggle" class="inline">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              {{if .Disabled}}
+              <button class="btn ghost sm" type="submit">启用</button>
+              {{else}}
+              <button class="btn ghost sm" type="submit">停用</button>
+              {{end}}
+            </form>
+            {{end}}
             {{if .Outdated}}
             <form method="post" action="/devices/{{.Device.ID}}/upgrade" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
@@ -100,6 +120,26 @@
             </form>
           </td>
         </tr>
+        {{if .TunnelList}}
+        <tr id="dt-{{.Device.ID}}" hidden>
+          <td colspan="7">
+            <table class="table nested">
+              <tbody>
+                {{range .TunnelList}}
+                <tr>
+                  <td>{{.Tunnel.Name}}</td>
+                  <td><span class="pill">{{.TypeLabel}}</span></td>
+                  <td class="mono">{{if .ShareURL}}{{.ShareURL}}{{else}}<span class="muted">—</span>{{end}}</td>
+                  <td class="right">
+                    {{if .Tunnel.Enabled}}<span class="pill ok">启用</span>{{else}}<span class="pill off">停用</span>{{end}}
+                  </td>
+                </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </td>
+        </tr>
+        {{end}}
       {{end}}
       </tbody>
     </table>
