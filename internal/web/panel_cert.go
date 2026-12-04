@@ -273,7 +273,7 @@ func (s *Server) panelCertStart(w http.ResponseWriter, r *http.Request) {
 	if s.panelCerts == nil || s.panelCerts.domain == "" {
 		setFlash(w, flashErr, "先在配置文件里填上 domain")
 
-		s.adminSettingsPage(w, r)
+		s.renderAfter(w, r, "/admin/settings")
 
 		return
 	}
@@ -288,7 +288,7 @@ func (s *Server) panelCertStart(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已生成验证记录，按下面的内容去 DNS 服务商添加")
 	}
 
-	s.adminSettingsPage(w, r)
+	s.renderAfter(w, r, "/admin/settings")
 }
 
 // panelCertVerify 校验 DNS 记录并签发。
@@ -311,7 +311,7 @@ func (s *Server) panelCertVerify(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "证书已签发，重启面板后生效：systemctl restart ldfrpd")
 	}
 
-	s.adminSettingsPage(w, r)
+	s.renderAfter(w, r, "/admin/settings")
 }
 
 // panelCertCancel 放弃当前申请。
@@ -325,7 +325,7 @@ func (s *Server) panelCertCancel(w http.ResponseWriter, r *http.Request) {
 	s.panelCerts.Cancel()
 	setFlash(w, flashOK, "已取消")
 
-	s.adminSettingsPage(w, r)
+	s.renderAfter(w, r, "/admin/settings")
 }
 
 // panelCertClear 删掉面板证书。
@@ -345,7 +345,7 @@ func (s *Server) panelCertClear(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已清除，重启面板后会退回 HTTP")
 	}
 
-	s.adminSettingsPage(w, r)
+	s.renderAfter(w, r, "/admin/settings")
 }
 
 // Covers 报告面板证书是否覆盖某个隧道后缀。

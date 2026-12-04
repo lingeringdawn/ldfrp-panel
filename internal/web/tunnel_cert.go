@@ -1,6 +1,7 @@
 package web
 
 import (
+	"time"
 	"context"
 	"net/http"
 	"strings"
@@ -132,7 +133,12 @@ func (s *Server) tunnelCertVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := s.tunnelCerts.FinishACME(r.Context(), suffix); err != nil {
+	// 不能跟着请求的 context 走：ACME 校验要等 CA 回来，这期间浏览器
+	// 早把请求断了，ctx 一取消整个签名就前功尽弃。
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	if _, err := s.tunnelCerts.FinishACME(ctx, suffix); err != nil {
 		s.log.Error("证书验证失败", "suffix", suffix, "err", err)
 		setFlash(w, flashErr, "验证没通过："+err.Error())
 		s.redirectNodes(w, r)
@@ -221,6 +227,6 @@ func (s *Server) tunnelCertClear(w http.ResponseWriter, r *http.Request) {
 // 跳回列表顶部会让人以为操作没生效：刚展开的那一行又收起来了，新的
 // TXT 记录在下面看不到。这里直接把当前页画出来，展开状态跟着表单走。
 func (s *Server) redirectNodes(w http.ResponseWriter, r *http.Request) {
-	s.nodesPage(w, r)
+	s.renderAfter(w, r, "/admin/nodes")
 }
 

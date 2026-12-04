@@ -323,6 +323,7 @@ func (s *Server) adminSettingsPage(w http.ResponseWriter, r *http.Request) {
 	d["TimezoneOptions"] = timezoneOptions(s.settings.Get(timezoneSettingKey))
 	d["NowLocal"] = s.nowLocal().Format("2006-01-02 15:04:05 MST")
 	d["PanelCert"] = s.panelCertStatus()
+	d["Update"] = s.panelUpdateStatus()
 
 	s.render(w, r, http.StatusOK, "admin_settings", d)
 }

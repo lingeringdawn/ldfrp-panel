@@ -40,6 +40,35 @@
   </form>
 </section>
 
+{{$up := .Update}}
+<section class="card" id="panel-update">
+  <h2 class="card-title">面板程序</h2>
+
+  <div class="cert-head">
+    <div>
+      <span class="cert-domain">{{$up.Version}}</span>
+      <span class="muted">当前版本</span>
+    </div>
+    {{if not $up.Writable}}<span class="pill off">无可写权限</span>{{end}}
+  </div>
+
+  {{if $up.Writable}}
+  <div class="form-actions">
+    <form method="post" action="/admin/update/check" class="inline">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button class="btn ghost sm" type="submit">检查更新</button>
+    </form>
+    <form method="post" action="/admin/update/apply" class="inline"
+          data-confirm="下载并替换当前程序，然后重启面板。确定更新？">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button class="btn primary sm" type="submit">立即更新</button>
+    </form>
+  </div>
+  {{else}}
+  <p class="muted" style="margin:10px 0 0">当前程序所在位置不可写，无法自更新。</p>
+  {{end}}
+</section>
+
 {{$pc := .PanelCert}}
 <section class="card" id="panel-cert">
   <h2 class="card-title">面板证书</h2>

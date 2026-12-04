@@ -133,9 +133,10 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 
 	// 面板配了域名时它自己占着 80 / 443 做统一入口，本机节点再监听
 	// 这两个端口只会抢不到。它的 vhost 端口照旧，隧道流量由面板转过来。
+	// addrOf 里 0 表示「用默认端口」，要真正不监听得用 -1。
 	if s.cfg != nil && s.cfg.Domain != "" {
-		spec.EntryHTTPPort = 0
-		spec.EntryHTTPSPort = 0
+		spec.EntryHTTPPort = -1
+		spec.EntryHTTPSPort = -1
 	}
 
 	if err := rt.Apply(ctx, spec, cert, log); err != nil {
@@ -220,9 +221,10 @@ func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
 
 	// 面板配了域名时它自己占着 80 / 443 做统一入口，本机节点再监听
 	// 这两个端口只会抢不到。它的 vhost 端口照旧，隧道流量由面板转过来。
+	// addrOf 里 0 表示「用默认端口」，要真正不监听得用 -1。
 	if s.cfg != nil && s.cfg.Domain != "" {
-		spec.EntryHTTPPort = 0
-		spec.EntryHTTPSPort = 0
+		spec.EntryHTTPPort = -1
+		spec.EntryHTTPSPort = -1
 	}
 
 	if err := rt.Apply(ctx, spec, cert, log); err != nil {

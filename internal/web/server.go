@@ -212,6 +212,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
 	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
 	s.mux.HandleFunc("GET /admin/diagnostics", s.requireAdmin(s.diagnosticsPage))
+	s.mux.HandleFunc("POST /admin/update/check", s.requireAdmin(s.panelUpdateCheck))
+	s.mux.HandleFunc("POST /admin/update/apply", s.requireAdmin(s.panelUpdateApply))
 	s.mux.HandleFunc("POST /admin/panel-cert/start", s.requireAdmin(s.panelCertStart))
 	s.mux.HandleFunc("POST /admin/panel-cert/verify", s.requireAdmin(s.panelCertVerify))
 	s.mux.HandleFunc("POST /admin/panel-cert/cancel", s.requireAdmin(s.panelCertCancel))
