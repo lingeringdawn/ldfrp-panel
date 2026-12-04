@@ -17,7 +17,10 @@ type User struct {
 	GroupName      string
 	Status         string // active | pending | disabled
 	TrafficLimitMB int64
-	TrafficUsedMB  int64
+	// TrafficUsedBytes 是本月已用流量的精确值，配额判断以它为准。
+	// TrafficUsedMB 只是展示用的换算值，由它派生。
+	TrafficUsedBytes int64
+	TrafficUsedMB    int64
 	TunnelLimit    int
 	InboundKbps    int
 	OutboundKbps   int
@@ -60,7 +63,11 @@ func (u *User) RemainingMB() int64 {
 
 // OverTraffic 判断是否已超出流量额度。
 func (u *User) OverTraffic() bool {
-	return u.TrafficLimitMB > 0 && u.TrafficUsedMB >= u.TrafficLimitMB
+	if u.TrafficLimitMB <= 0 {
+		return false
+	}
+
+	return u.TrafficUsedBytes >= u.TrafficLimitMB*1024*1024
 }
 
 // Users 是 users 表的仓储。
@@ -72,7 +79,7 @@ type Users struct {
 func NewUsers(db *DB) *Users { return &Users{db: db} }
 
 const userColumns = `id, username, email, password_hash, group_name, status,
-	traffic_limit_mb, traffic_used_mb, tunnel_limit, inbound_kbps, outbound_kbps,
+	traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, inbound_kbps, outbound_kbps,
 	frp_user, sso_sub, sso_login, last_login_at, created_at, updated_at`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
@@ -80,7 +87,7 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 
 	err := row.Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.GroupName, &u.Status,
-		&u.TrafficLimitMB, &u.TrafficUsedMB, &u.TunnelLimit, &u.InboundKbps, &u.OutboundKbps,
+		&u.TrafficLimitMB, &u.TrafficUsedMB, &u.TrafficUsedBytes, &u.TunnelLimit, &u.InboundKbps, &u.OutboundKbps,
 		&u.FrpUser, &u.SSOSub, &u.SSOLogin, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
@@ -128,7 +135,8 @@ func (r *Users) FindBySSOSub(ctx context.Context, sub string) (*User, error) {
 // 数字留着不归零没有意义，反而会让页面显示一个只涨不跌的值。
 func (r *Users) ResetMonthlyTraffic(ctx context.Context) (int64, error) {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE users SET traffic_used_mb = 0, updated_at = ? WHERE traffic_used_mb > 0`, Now())
+		`UPDATE users SET traffic_used_mb = 0, traffic_used_bytes = 0, updated_at = ?
+		 WHERE traffic_used_mb > 0 OR traffic_used_bytes > 0`, Now())
 	if err != nil {
 		return 0, err
 	}
@@ -168,12 +176,12 @@ func (r *Users) Create(ctx context.Context, u *User) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO users (
 			username, email, password_hash, group_name, status,
-			traffic_limit_mb, traffic_used_mb, tunnel_limit, inbound_kbps, outbound_kbps,
+			traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, inbound_kbps, outbound_kbps,
 			frp_user, sso_sub, sso_login, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		u.Username, u.Email, u.PasswordHash, u.GroupName, u.Status,
-		u.TrafficLimitMB, u.TrafficUsedMB, u.TunnelLimit, u.InboundKbps, u.OutboundKbps,
+		u.TrafficLimitMB, u.TrafficUsedMB, u.TrafficUsedBytes, u.TunnelLimit, u.InboundKbps, u.OutboundKbps,
 		u.FrpUser, u.SSOSub, u.SSOLogin, now, now,
 	)
 	if err != nil {
@@ -267,7 +275,7 @@ func (r *Users) AddTraffic(ctx context.Context, id int64, mb int64) error {
 // ResetTraffic 把已用流量清零，放行或换周期时用。
 func (r *Users) ResetTraffic(ctx context.Context, id int64) error {
 	_, err := r.db.ExecContext(ctx,
-		`UPDATE users SET traffic_used_mb = 0, updated_at = ? WHERE id = ?`, Now(), id)
+		`UPDATE users SET traffic_used_mb = 0, traffic_used_bytes = 0, updated_at = ? WHERE id = ?`, Now(), id)
 
 	return err
 }

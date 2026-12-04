@@ -368,7 +368,9 @@ func heartbeatLoop(
 func collectTraffic(ctx context.Context, mgr *frps.Manager, log *slog.Logger) []ProxyTraffic {
 	stats, err := mgr.CollectTraffic(ctx)
 	if err != nil {
-		log.Debug("采集流量失败", "err", err)
+		// 采不到流量意味着配额永远不增长，这属于功能失效，
+		// 不能藏在 Debug 级别里。
+		log.Warn("采集流量失败，用量不会累加", "err", err)
 
 		return nil
 	}

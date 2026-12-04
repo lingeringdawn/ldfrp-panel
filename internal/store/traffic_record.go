@@ -158,8 +158,9 @@ func (r *TrafficRecorder) userIDOf(ctx context.Context, tx *sql.Tx, frpUser stri
 
 // addDaily 把增量累加到用户当日统计，同时更新用户的当月已用。
 func addDaily(ctx context.Context, tx *sql.Tx, userID int64, day string, in, out int64) error {
-	mb := (in + out) / (1024 * 1024)
-
+	// 按字节累加。原来先除以 1MB 再相加，每个心跳不足 1MB 的部分直接
+	// 丢掉——心跳二十几秒一次，等于只有跑到几十 KB/s 以上的隧道才会被
+	// 统计，配额永远触发不了。
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO traffic_daily (user_id, day, bytes_in, bytes_out)
 		VALUES (?, ?, ?, ?)
@@ -171,12 +172,16 @@ func addDaily(ctx context.Context, tx *sql.Tx, userID int64, day string, in, out
 		return fmt.Errorf("写入日流量失败：%w", err)
 	}
 
-	// 用户表上的 traffic_used_mb 是配额判断用的近似值，
-	// 按 MB 累加即可，不需要精确到字节
-	if mb > 0 {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE users SET traffic_used_mb = traffic_used_mb + ?, updated_at = ? WHERE id = ?`,
-			mb, Now(), userID); err != nil {
+	if delta := in + out; delta > 0 {
+		// traffic_used_bytes 是准数，traffic_used_mb 只是展示用的换算，
+		// 从字节数除出来，避免两处各算一遍对不上。
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE users SET
+				traffic_used_bytes = traffic_used_bytes + ?,
+				traffic_used_mb    = (traffic_used_bytes + ?) / (1024 * 1024),
+				updated_at         = ?
+			WHERE id = ?`,
+			delta, delta, Now(), userID); err != nil {
 			return fmt.Errorf("更新用户流量失败：%w", err)
 		}
 	}

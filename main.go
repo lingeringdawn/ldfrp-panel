@@ -211,6 +211,10 @@ func run() error {
 		logger.Warn("本机节点未能激活", "err", err)
 	}
 
+	// 本机节点也跑心跳周期：报活、采流量、刷新入口能力。
+	// 少了它，节点页的最后在线会停在启动那一刻，流量也永远不增长。
+	srv.StartLocalHeartbeat(ctx)
+
 	defer srv.StopLocal()
 
 	// ---- 后台维护 ----

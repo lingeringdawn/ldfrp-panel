@@ -450,3 +450,84 @@ func portFromAddr(addr string) int {
 
 	return port
 }
+// StartLocalHeartbeat 给本机节点跑一个和远端节点一样的心跳周期。
+//
+// 本机节点是面板自己起的 frps，不走 HTTP 心跳。但周期里要做的三件事
+// 和远端节点完全相同：报活、采流量、更新入口能力。少了它，节点页的
+// 「最后在线」会停在启动那一刻，流量也永远不增长。
+func (s *Server) StartLocalHeartbeat(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(nodeHeartbeatInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+
+			case <-ticker.C:
+				s.localHeartbeatOnce(ctx)
+			}
+		}
+	}()
+}
+
+// nodeHeartbeatInterval 是本机节点的心跳周期，和远端节点保持一致。
+const nodeHeartbeatInterval = 30 * time.Second
+
+// localHeartbeatOnce 走一次心跳。
+func (s *Server) localHeartbeatOnce(ctx context.Context) {
+	s.local.mu.Lock()
+	rt, n := s.local.rt, s.local.node
+	s.local.mu.Unlock()
+
+	if rt == nil || n == nil {
+		return
+	}
+
+	running := rt.Started()
+
+	// 1. 报活：和远端节点心跳效果一样，节点页据此判断在线
+	// 本机节点跑的永远是当前这份程序，版本和应用版本直接取当前值
+	if err := s.nodes.TouchHeartbeat(ctx, n.ID, running, s.version, n.ConfigVersion); err != nil {
+		s.log.Warn("更新本机节点心跳失败", "err", err)
+	}
+
+	// 2. 入口能力：frps 重建后端口可能变，跟着刷新一次
+	liveHTTP, liveHTTPS := rt.LivePorts()
+
+	if s.cfg != nil && s.cfg.Domain != "" {
+		liveHTTP = portFromAddr(s.cfg.HTTPListen)
+		liveHTTPS = portFromAddr(s.cfg.Listen)
+	}
+
+	if liveHTTP != n.LiveEntryHTTP || liveHTTPS != n.LiveEntryHTTPS {
+		if err := s.nodes.SetLiveEntries(ctx, n.ID, liveHTTP, liveHTTPS); err != nil {
+			s.log.Warn("更新本机节点入口能力失败", "err", err)
+		}
+	}
+
+	// 3. 流量：远程节点在心跳里顺带上报，本机节点在这里取
+	if s.trafficRec == nil {
+		return
+	}
+
+	stats, err := rt.Manager().CollectTraffic(ctx)
+	if err != nil || len(stats) == 0 {
+		return
+	}
+
+	list := make([]store.ProxyTraffic, 0, len(stats))
+	for _, st := range stats {
+		list = append(list, store.ProxyTraffic{
+			Name:     st.Name,
+			FrpUser:  st.User,
+			BytesIn:  st.TodayTrafficIn,
+			BytesOut: st.TodayTrafficOut,
+		})
+	}
+
+	if _, _, err := s.trafficRec.Record(ctx, n.ID, list); err != nil {
+		s.log.Warn("记录本机节点流量失败", "err", err)
+	}
+}
