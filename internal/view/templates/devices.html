@@ -58,12 +58,13 @@
           </td>
           <td data-conn="{{.Device.ID}}">
             {{if .Revoked}}<span class="pill off">已撤销</span>
-            {{else if .Disabled}}<span class="pill warn">已停用</span>
             {{else if .Online}}<span class="pill ok">在线</span>
             {{else}}<span class="pill off">离线</span>{{end}}
           </td>
           <td>
-            {{if .TunnelList}}
+            {{if .Disabled}}
+            <span class="pill warn">已停用</span>
+            {{else if .TunnelList}}
             <button class="btn ghost sm" type="button"
                     onclick="document.getElementById('dt-{{.Device.ID}}').hidden = !document.getElementById('dt-{{.Device.ID}}').hidden">
               {{.Tunnels}} 条
