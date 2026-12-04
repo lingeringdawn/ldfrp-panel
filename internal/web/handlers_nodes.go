@@ -29,13 +29,14 @@ func (s *Server) nodesPage(w http.ResponseWriter, r *http.Request) {
 		count, _ := s.tunnels.CountByNode(ctx, n.ID)
 
 		rows = append(rows, map[string]any{
-			"Node":     n,
-			"Online":   n.Online(),
-			"Synced":   n.Synced(),
-			"Tunnels":  count,
-			"Types":    strings.Join(n.Types(), ", "),
-			"Address":  n.Address(),
+			"Node":      n,
+			"Online":    n.Online(),
+			"Synced":    n.Synced(),
+			"Tunnels":   count,
+			"Types":     strings.Join(n.Types(), ", "),
+			"Address":   n.Address(),
 			"Heartbeat": humanAgo(n.HeartbeatAt),
+			"Cert":      s.nodeCertView(n),
 		})
 	}
 
@@ -160,6 +161,14 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	// 域名后缀跟着节点走：填了就更新，留空表示清掉（这台节点只跑 TCP/UDP）
 	if _, ok := r.PostForm["domain_suffix"]; ok {
 		n.DomainSuffix = store.NormalizeDomain(r.PostFormValue("domain_suffix"))
+	}
+
+	if v := strings.TrimSpace(r.PostFormValue("allowed_types")); v != "" {
+		n.AllowedTypes = v
+	}
+
+	if _, ok := r.PostForm["subdomain_length"]; ok {
+		n.SubdomainLength = atoiOr(r.PostFormValue("subdomain_length"), n.SubdomainLength)
 	}
 
 	// Update 会把 config_version 加一，节点下次心跳就会拿到新配置
@@ -333,4 +342,41 @@ func (s *Server) publicURL(r *http.Request) string {
 	}
 
 	return scheme + "://" + host
+}
+
+// nodeCertView 汇总一台节点的隧道证书状态，供节点页展示。
+func (s *Server) nodeCertView(n *store.Node) map[string]any {
+	suffix := store.NormalizeDomain(n.DomainSuffix)
+
+	v := map[string]any{
+		"Suffix":   suffix,
+		"HasCert":  false,
+		"Email":    s.settings.Get("tunnel.acme_email"),
+	}
+
+	if suffix == "" || s.tunnelCerts == nil {
+		return v
+	}
+
+	st := s.tunnelCerts.Status(suffix)
+
+	v["HasCert"] = st.HasCert
+	v["Source"] = string(st.Source)
+	v["Expiring"] = st.Expiring()
+	v["Expired"] = st.Expired()
+	v["DaysLeft"] = st.DaysLeft
+
+	if st.HasCert {
+		v["NotAfter"] = st.NotAfter.Format("2006-01-02")
+	}
+
+	if p := s.tunnelCerts.PendingACME(suffix); p != nil {
+		v["Pending"] = map[string]any{
+			"RecordName":  p.RecordName,
+			"RecordShort": p.RecordShort,
+			"Values":      strings.Split(p.Value, "\n"),
+		}
+	}
+
+	return v
 }

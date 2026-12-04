@@ -201,12 +201,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 
-	// 隧道证书：申请 / 验证 / 上传 / 清除
-	s.mux.HandleFunc("POST /admin/tunnel-cert/start", s.requireAdmin(s.tunnelCertStart))
-	s.mux.HandleFunc("POST /admin/tunnel-cert/verify", s.requireAdmin(s.tunnelCertVerify))
-	s.mux.HandleFunc("POST /admin/tunnel-cert/cancel", s.requireAdmin(s.tunnelCertCancel))
-	s.mux.HandleFunc("POST /admin/tunnel-cert/upload", s.requireAdmin(s.tunnelCertUpload))
-	s.mux.HandleFunc("POST /admin/tunnel-cert/clear", s.requireAdmin(s.tunnelCertClear))
+	// 节点的隧道证书：申请 / 验证 / 上传 / 清除
+	s.mux.HandleFunc("POST /nodes/{id}/cert/start", s.requireAdmin(s.tunnelCertStart))
+	s.mux.HandleFunc("POST /nodes/{id}/cert/verify", s.requireAdmin(s.tunnelCertVerify))
+	s.mux.HandleFunc("POST /nodes/{id}/cert/cancel", s.requireAdmin(s.tunnelCertCancel))
+	s.mux.HandleFunc("POST /nodes/{id}/cert/upload", s.requireAdmin(s.tunnelCertUpload))
+	s.mux.HandleFunc("POST /nodes/{id}/cert/clear", s.requireAdmin(s.tunnelCertClear))
 
 	// 节点协议：节点主动连控制台，不走会话认证
 	s.mux.HandleFunc("POST /api/node/register", s.handleNodeRegister)

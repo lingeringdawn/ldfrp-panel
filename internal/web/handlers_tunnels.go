@@ -211,12 +211,6 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 
 	typ := strings.TrimSpace(r.PostFormValue("type"))
 
-	if !s.typeAllowed(ctx, typ) {
-		fail("不支持的隧道类型")
-
-		return
-	}
-
 	nodeID, _ := strconv.ParseInt(r.PostFormValue("node_id"), 10, 64)
 
 	node, err := s.nodes.Find(ctx, nodeID)
@@ -228,6 +222,12 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 
 	if !node.Supports(typ) {
 		fail(fmt.Sprintf("该节点不支持 %s 隧道", strings.ToUpper(typ)))
+
+		return
+	}
+
+	if !s.typeAllowed(node, typ) {
+		fail(fmt.Sprintf("该节点不允许建 %s 隧道", strings.ToUpper(typ)))
 
 		return
 	}
@@ -563,7 +563,10 @@ func (s *Server) pickFreePort(ctx context.Context, node *store.Node) (int, error
 
 // generateDomain 自动生成一个未被占用的子域名。
 func (s *Server) generateDomain(ctx context.Context, node *store.Node, suffix string) (string, error) {
-	n := s.settings.Int("tunnel.subdomain_length", 6)
+	n := node.SubdomainLength
+	if n == 0 {
+		n = 6
+	}
 
 	if n < 4 {
 		n = 4
@@ -596,9 +599,13 @@ func (s *Server) generateDomain(ctx context.Context, node *store.Node, suffix st
 	return "", errText("自动分配域名失败，请手动填写")
 }
 
-// typeAllowed 判断类型是否在管理员允许的集合里。
-func (s *Server) typeAllowed(ctx context.Context, typ string) bool {
-	raw := s.settings.GetDefault("tunnel.allowed_types", "tcp,udp,http,https")
+// typeAllowed 判断类型是否在这台节点允许的集合里。
+func (s *Server) typeAllowed(node *store.Node, typ string) bool {
+	raw := "tcp,udp,http,https"
+
+	if node != nil && strings.TrimSpace(node.AllowedTypes) != "" {
+		raw = node.AllowedTypes
+	}
 
 	for _, v := range strings.Split(raw, ",") {
 		if strings.TrimSpace(v) == typ {

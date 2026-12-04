@@ -6,17 +6,10 @@
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
 
     <h3 class="card-title" style="font-size:14px;margin-top:4px">基本</h3>
-    <div class="row2">
-      <label class="field">
-        <span>站点名称</span>
-        <input name="site.name" value="{{index .Settings "site.name"}}" maxlength="64">
-      </label>
-      <label class="field">
-        <span>隧道域名后缀</span>
-        <input name="tunnel.domain_suffix" value="{{index .Settings "tunnel.domain_suffix"}}" maxlength="191" placeholder="frp.example.com">
-        <em class="hint">新增节点的默认后缀，各节点可单独设置</em>
-      </label>
-    </div>
+    <label class="field">
+      <span>站点名称</span>
+      <input name="site.name" value="{{index .Settings "site.name"}}" maxlength="64">
+    </label>
 
     <label class="field">
       <span>显示时区</span>
@@ -40,150 +33,8 @@
       </label>
     </div>
 
-    <h3 class="card-title" style="font-size:14px;margin-top:16px">隧道</h3>
-    <div class="row2">
-      <label class="field">
-        <span>允许的隧道类型</span>
-        <input name="tunnel.allowed_types" value="{{index .Settings "tunnel.allowed_types"}}" maxlength="64" placeholder="tcp,udp,http,https">
-        <em class="hint">逗号分隔</em>
-      </label>
-      <label class="field">
-        <span>自动生成子域名的长度</span>
-        <input name="tunnel.subdomain_length" type="number" min="4" max="32" value="{{index .Settings "tunnel.subdomain_length"}}">
-      </label>
-    </div>
-    <div class="row2">
-      <label class="field">
-        <span>端口下限</span>
-        <input name="tunnel.port_min" type="number" value="{{index .Settings "tunnel.port_min"}}">
-      </label>
-      <label class="field">
-        <span>端口上限</span>
-        <input name="tunnel.port_max" type="number" value="{{index .Settings "tunnel.port_max"}}">
-      </label>
-    </div>
-
     <button class="btn primary" type="submit">保存设置</button>
   </form>
 </section>
 
-<section class="card" id="tunnel-cert">
-  <h2 class="card-title">隧道证书</h2>
-
-  {{if not .CertNodes}}
-  <p class="empty">还没有节点。在「节点」页添加一台。</p>
-  {{end}}
-
-  {{range .CertNodes}}
-  <div style="border:1px solid var(--line,#e3e3e8);border-radius:8px;padding:14px;margin-bottom:12px">
-    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
-      <strong>{{.NodeName}}</strong>
-      {{if .Suffix}}
-      <span class="hint"><code>*.{{.Suffix}}</code></span>
-      {{else}}
-      <span class="pill warn" style="font-size:11px">无域名后缀</span>
-      {{end}}
-      {{if .HasCert}}
-      <span class="pill {{if .Expired}}off{{else if .Expiring}}warn{{else}}ok{{end}}" style="font-size:11px">
-        {{.NotAfter}}（{{.DaysLeft}} 天）
-      </span>
-      {{end}}
-    </div>
-
-    {{if not .Suffix}}
-    <p class="hint" style="margin:8px 0 0">
-      在「节点」页给这台节点填写域名后缀，例如 <code>node1.example.com</code>。
-    </p>
-
-    {{else if .Expired}}
-    <div class="flash err" style="margin:10px 0 0">证书已过期，重新验证。</div>
-    {{else if .Expiring}}
-    <div class="flash warn" style="margin:10px 0 0">{{.DaysLeft}} 天到期，需重新验证。</div>
-    {{end}}
-
-    {{if .Pending}}
-    <div style="margin-top:12px">
-      <p style="margin:0 0 8px;font-size:13.5px">在 DNS 服务商添加以下记录，然后点「开始验证」。</p>
-      <table style="font-size:13px">
-        <tbody>
-          <tr><td style="padding:3px 12px 3px 0">类型</td><td><code>TXT</code></td></tr>
-          <tr>
-            <td style="padding:3px 12px 3px 0">名称</td>
-            <td>
-              <code>{{.Pending.RecordName}}</code><br>
-              <span class="hint">只填前缀时用 <code>{{.Pending.RecordShort}}</code></span>
-            </td>
-          </tr>
-          {{range .Pending.Values}}
-          <tr><td style="padding:3px 12px 3px 0">值</td><td><code style="word-break:break-all">{{.}}</code></td></tr>
-          {{end}}
-        </tbody>
-      </table>
-
-      <div style="margin-top:10px;display:flex;gap:8px">
-        <form method="post" action="/admin/tunnel-cert/verify" class="inline">
-          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="node_id" value="{{.NodeID}}">
-          <button class="btn primary sm" type="submit">开始验证</button>
-        </form>
-        <form method="post" action="/admin/tunnel-cert/cancel" class="inline">
-          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="node_id" value="{{.NodeID}}">
-          <button class="btn ghost sm" type="submit">取消</button>
-        </form>
-      </div>
-    </div>
-    {{else if .Suffix}}
-    <details style="margin-top:10px">
-      <summary style="cursor:pointer;font-size:13.5px">用面板申请</summary>
-      <div style="padding:10px 0 0">
-        <p class="hint" style="margin:0 0 8px">
-          签发 <code>*.{{.Suffix}}</code>，由此节点上的隧道共用。有效期 90 天，到期后重新验证。
-        </p>
-        <form method="post" action="/admin/tunnel-cert/start" class="form">
-          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="node_id" value="{{.NodeID}}">
-          <label class="field">
-            <span>邮箱<span class="opt">（可选）</span></span>
-            <input name="acme_email" type="email" value="{{$.ACMEETail}}" placeholder="you@example.com">
-          </label>
-          <button class="btn primary" type="submit">申请证书</button>
-        </form>
-      </div>
-    </details>
-
-    <details style="margin-top:10px">
-      <summary style="cursor:pointer;font-size:13.5px">上传已有证书</summary>
-      <div style="padding:10px 0 0">
-        <p class="hint" style="margin:0 0 8px">
-          需覆盖 <code>*.{{.Suffix}}</code> 或 <code>{{.Suffix}}</code>，续期自行负责。
-        </p>
-        <form method="post" action="/admin/tunnel-cert/upload" class="form">
-          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="node_id" value="{{.NodeID}}">
-          <label class="field">
-            <span>证书链（PEM）</span>
-            <textarea name="cert_pem" rows="5" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
-          </label>
-          <label class="field">
-            <span>私钥（PEM）</span>
-            <textarea name="key_pem" rows="4" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
-          </label>
-          <button class="btn primary" type="submit">保存</button>
-        </form>
-      </div>
-    </details>
-
-    {{if .HasCert}}
-    <form method="post" action="/admin/tunnel-cert/clear" class="inline" style="margin-top:10px"
-          data-confirm="清除后此节点上的 HTTPS 隧道停止工作，确定吗？">
-      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-      <input type="hidden" name="node_id" value="{{.NodeID}}">
-      <button class="btn ghost sm" type="submit">清除证书</button>
-    </form>
-    {{end}}
-    {{end}}
-  </div>
-  {{end}}
-</section>
 {{end}}

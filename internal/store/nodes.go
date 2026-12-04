@@ -42,6 +42,13 @@ type Node struct {
 	EntryHTTPPort  int
 	EntryHTTPSPort int
 
+	// AllowedTypes 是这台节点允许的隧道类型，逗号分隔。
+	// 空表示用默认（tcp,udp,http,https）。
+	AllowedTypes string
+
+	// SubdomainLength 是自动生成子域名时用的长度。0 表示用默认值。
+	SubdomainLength int
+
 	// DomainSuffix 是这台节点上隧道用的域名后缀。
 	//
 	// 每个节点一个：域名解析在 DNS 层，它不知道隧道建在哪台机器上。
@@ -146,7 +153,7 @@ const nodeColumns = `id, name, ip, bind_port, vhost_http_port, vhost_https_port,
 	public_http_port, public_https_port, created_at,
 	hostname, public_ip, node_ver, heartbeat_at, frps_running,
 	config_version, applied_version, entry_http_port, entry_https_port,
-	domain_suffix`
+	domain_suffix, allowed_types, subdomain_length`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var (
@@ -163,7 +170,7 @@ func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 		&n.PublicHTTPPort, &n.PublicHTTPSPort, &n.CreatedAt,
 		&n.Hostname, &n.PublicIP, &n.NodeVersion, &n.HeartbeatAt, &frpsRunning,
 		&n.ConfigVersion, &n.AppliedVersion, &n.EntryHTTPPort, &n.EntryHTTPSPort,
-		&n.DomainSuffix,
+		&n.DomainSuffix, &n.AllowedTypes, &n.SubdomainLength,
 	)
 	if err != nil {
 		return nil, err
@@ -267,7 +274,7 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 			public_http_port = ?, public_https_port = ?,
 			public_ip = ?,
 			entry_http_port = ?, entry_https_port = ?,
-			domain_suffix = ?,
+			domain_suffix = ?, allowed_types = ?, subdomain_length = ?,
 			config_version = config_version + 1
 		WHERE id = ?
 	`,
@@ -275,7 +282,7 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 		n.AllowPorts, n.FrpToken, n.MaxLevel, boolInt(n.Enabled),
 		n.PublicHTTPPort, n.PublicHTTPSPort, n.PublicIP,
 		entryOrDefault(n.EntryHTTPPort, 80), entryOrDefault(n.EntryHTTPSPort, 443),
-		NormalizeDomain(n.DomainSuffix),
+		NormalizeDomain(n.DomainSuffix), n.AllowedTypes, n.SubdomainLength,
 		n.ID)
 
 	return err

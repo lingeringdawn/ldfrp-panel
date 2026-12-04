@@ -283,6 +283,10 @@ func (s *Store) StartACME(ctx context.Context, suffix, email, caURL string) (*ac
 		return nil, errors.New("还没有设置隧道域名后缀")
 	}
 
+	if err := checkPublicSuffix(suffix); err != nil {
+		return nil, err
+	}
+
 	issuer, err := acme.NewDNSIssuer(filepath.Join(s.suffixDir(suffix), "acme"), email, caURL)
 	if err != nil {
 		return nil, err
@@ -415,4 +419,30 @@ func normalize(suffix string) string {
 	suffix = strings.Trim(strings.TrimSpace(suffix), ".")
 
 	return suffix
+}
+
+// checkPublicSuffix 确认后缀能被公信 CA 签发。
+//
+// 保留后缀（.local / .test / .invalid 之类）在本地解析里常用，但 CA
+// 一定拒绝。提前拦住比等 CA 回一段英文报错要清楚。
+func checkPublicSuffix(suffix string) error {
+	parts := strings.Split(suffix, ".")
+
+	if len(parts) < 2 {
+		return fmt.Errorf("%s 不是完整域名：至少要两段，例如 example.com", suffix)
+	}
+
+	switch parts[len(parts)-1] {
+	case "local", "localhost", "test", "invalid", "example", "internal", "lan", "home":
+		return fmt.Errorf("%s 用的是保留后缀 .%s，公信 CA 不会为它签发证书。换一个真实域名，例如 node1.example.com",
+			suffix, parts[len(parts)-1])
+	}
+
+	for _, p := range parts {
+		if p == "" {
+			return fmt.Errorf("%s 格式不正确", suffix)
+		}
+	}
+
+	return nil
 }

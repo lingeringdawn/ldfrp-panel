@@ -231,6 +231,18 @@
                   </em>
                 </label>
               </div>
+              <div class="row2">
+                <label class="field">
+                  <span>这台节点允许的隧道类型</span>
+                  <input name="allowed_types" value="{{.Node.AllowedTypes}}" placeholder="tcp,udp,http,https" maxlength="64">
+                  <em class="hint">逗号分隔，留空表示全部允许</em>
+                </label>
+                <label class="field">
+                  <span>自动生成子域名的长度</span>
+                  <input name="subdomain_length" type="number" min="4" max="32" value="{{if .Node.SubdomainLength}}{{.Node.SubdomainLength}}{{end}}" placeholder="6">
+                  <em class="hint">留空用默认值 6</em>
+                </label>
+              </div>
               <div class="row3">
                 <label class="field">
                   <span>HTTP 对外端口<span class="opt">（0 = 不启用）</span></span>
@@ -244,6 +256,109 @@
               <p class="hint">保存后最多 30 秒生效，节点会自己取新设置，不用去那台机器上操作。</p>
               <button class="btn primary" type="submit">保存</button>
             </form>
+
+            {{$cert := .Cert}}
+            <div style="border-top:1px solid var(--line,#e3e3e8);margin-top:16px;padding-top:14px">
+              <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+                <strong style="font-size:13.5px">隧道证书</strong>
+                {{if $cert.Suffix}}
+                <span class="hint"><code>*.{{$cert.Suffix}}</code></span>
+                {{if $cert.HasCert}}
+                <span class="pill {{if $cert.Expired}}off{{else if $cert.Expiring}}warn{{else}}ok{{end}}" style="font-size:11px">
+                  {{$cert.NotAfter}}（{{$cert.DaysLeft}} 天）
+                </span>
+                {{else}}
+                <span class="pill warn" style="font-size:11px">未配置</span>
+                {{end}}
+                {{else}}
+                <span class="hint">填了域名后缀才能申请证书</span>
+                {{end}}
+              </div>
+
+              {{if and $cert.Suffix $cert.HasCert}}
+              {{if $cert.Expired}}
+              <div class="flash err" style="margin:0 0 10px">证书已过期，重新验证。</div>
+              {{else if $cert.Expiring}}
+              <div class="flash warn" style="margin:0 0 10px">{{$cert.DaysLeft}} 天到期，需重新验证。</div>
+              {{end}}
+              {{end}}
+
+              {{if $cert.Pending}}
+              <p style="margin:0 0 8px;font-size:13px">在 DNS 服务商添加以下记录，然后点「开始验证」。</p>
+              <table style="font-size:12.5px;margin-bottom:10px">
+                <tbody>
+                  <tr><td style="padding:2px 12px 2px 0">类型</td><td><code>TXT</code></td></tr>
+                  <tr>
+                    <td style="padding:2px 12px 2px 0">名称</td>
+                    <td>
+                      <code>{{$cert.Pending.RecordName}}</code><br>
+                      <span class="hint">只填前缀时用 <code>{{$cert.Pending.RecordShort}}</code></span>
+                    </td>
+                  </tr>
+                  {{range $cert.Pending.Values}}
+                  <tr><td style="padding:2px 12px 2px 0">值</td><td><code style="word-break:break-all">{{.}}</code></td></tr>
+                  {{end}}
+                </tbody>
+              </table>
+              <div style="display:flex;gap:8px">
+                <form method="post" action="/nodes/{{.Node.ID}}/cert/verify" class="inline">
+                  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                  <button class="btn primary sm" type="submit">开始验证</button>
+                </form>
+                <form method="post" action="/nodes/{{.Node.ID}}/cert/cancel" class="inline">
+                  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                  <button class="btn ghost sm" type="submit">取消</button>
+                </form>
+              </div>
+
+              {{else if $cert.Suffix}}
+              <details>
+                <summary style="cursor:pointer;font-size:13px">用面板申请</summary>
+                <div style="padding:10px 0 0">
+                  <p class="hint" style="margin:0 0 8px">
+                    签发 <code>*.{{$cert.Suffix}}</code>，由此节点上的隧道共用。有效期 90 天，到期后重新验证。
+                  </p>
+                  <form method="post" action="/nodes/{{.Node.ID}}/cert/start" class="form">
+                    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <label class="field">
+                      <span>邮箱<span class="opt">（可选）</span></span>
+                      <input name="acme_email" type="email" value="{{$cert.Email}}" placeholder="you@example.com">
+                    </label>
+                    <button class="btn primary sm" type="submit">申请证书</button>
+                  </form>
+                </div>
+              </details>
+
+              <details style="margin-top:8px">
+                <summary style="cursor:pointer;font-size:13px">上传已有证书</summary>
+                <div style="padding:10px 0 0">
+                  <p class="hint" style="margin:0 0 8px">
+                    需覆盖 <code>*.{{$cert.Suffix}}</code> 或 <code>{{$cert.Suffix}}</code>，续期自行负责。
+                  </p>
+                  <form method="post" action="/nodes/{{.Node.ID}}/cert/upload" class="form">
+                    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <label class="field">
+                      <span>证书链（PEM）</span>
+                      <textarea name="cert_pem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                    </label>
+                    <label class="field">
+                      <span>私钥（PEM）</span>
+                      <textarea name="key_pem" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+                    </label>
+                    <button class="btn primary sm" type="submit">保存</button>
+                  </form>
+                </div>
+              </details>
+
+              {{if $cert.HasCert}}
+              <form method="post" action="/nodes/{{.Node.ID}}/cert/clear" class="inline" style="margin-top:8px"
+                    data-confirm="清除后此节点上的 HTTPS 隧道停止工作，确定吗？">
+                <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                <button class="btn ghost sm" type="submit">清除证书</button>
+              </form>
+              {{end}}
+              {{end}}
+            </div>
           </td>
         </tr>
 {{end}}      </tbody>

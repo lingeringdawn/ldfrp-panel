@@ -188,10 +188,10 @@ var defaultSettings = map[string]string{
 	// 隧道
 	"tunnel.domain_suffix":   "",
 	"tunnel.acme_email":      "",
+	// 下面三项只用于迁移 0008 / 0009 把旧值搬到节点级配置，
+	// 运行时读的是节点自己的字段。
 	"tunnel.subdomain_length": "6",
 	"tunnel.allowed_types":    "tcp,udp,http,https",
-	"tunnel.port_min":         "30000",
-	"tunnel.port_max":         "39999",
 
 	// 本机节点：激活面板自身的节点功能
 	//

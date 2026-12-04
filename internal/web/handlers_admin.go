@@ -321,7 +321,6 @@ func (s *Server) adminSettingsPage(w http.ResponseWriter, r *http.Request) {
 	d["Settings"] = s.settings.All()
 	d["TimezoneOptions"] = timezoneOptions(s.settings.Get(timezoneSettingKey))
 	d["NowLocal"] = s.nowLocal().Format("2006-01-02 15:04:05 MST")
-	s.attachTunnelCert(d, r)
 
 	s.render(w, r, http.StatusOK, "admin_settings", d)
 }
@@ -341,10 +340,6 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 		"registration.enabled",
 		"registration.need_approval",
 		"tunnel.domain_suffix",
-		"tunnel.allowed_types",
-		"tunnel.port_min",
-		"tunnel.port_max",
-		"tunnel.subdomain_length",
 	}
 
 	values := map[string]string{}
