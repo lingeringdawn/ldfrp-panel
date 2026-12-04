@@ -331,16 +331,18 @@ func clampPort(v int) int {
 // publicURL 推断控制台对外的访问地址，用于拼部署命令。
 func (s *Server) publicURL(r *http.Request) string {
 	if s.cfg.Domain != "" {
-		scheme := "https"
-		if s.cfg.Insecure {
-			scheme = "http"
+		scheme := "http"
+		if s.TLSEnabled() {
+			scheme = "https"
 		}
 
-		return scheme + "://" + s.cfg.Domain
+		// 监听在非标准端口上时要把端口带上：只写域名的话，节点和
+		// 设备会去连 443，而那是隧道入口，跟面板不是一回事。
+		return scheme + "://" + s.cfg.Domain + portSuffix(s.cfg.Listen)
 	}
 
 	scheme := "http"
-	if s.cfg.Domain != "" {
+	if s.TLSEnabled() {
 		scheme = "https"
 	}
 
@@ -387,4 +389,18 @@ func (s *Server) nodeCertView(n *store.Node) map[string]any {
 	}
 
 	return v
+}
+// portSuffix 从监听地址里取出 :端口，标准端口（80 / 443）省掉。
+func portSuffix(addr string) string {
+	i := strings.LastIndex(addr, ":")
+	if i < 0 {
+		return ""
+	}
+
+	port := addr[i:]
+	if port == ":80" || port == ":443" {
+		return ""
+	}
+
+	return port
 }

@@ -66,6 +66,9 @@ type Server struct {
 	tlsCfg *tls.Config
 	// acmeHTTP 处理 80 端口上的 ACME HTTP-01 校验
 	acmeHTTP http.Handler
+
+	// panelCerts 管面板自己那张证书
+	panelCerts *panelCerts
 	log      *slog.Logger
 
 	mux *http.ServeMux
@@ -199,6 +202,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
 	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
 	s.mux.HandleFunc("GET /admin/diagnostics", s.requireAdmin(s.diagnosticsPage))
+	s.mux.HandleFunc("POST /admin/panel-cert/start", s.requireAdmin(s.panelCertStart))
+	s.mux.HandleFunc("POST /admin/panel-cert/verify", s.requireAdmin(s.panelCertVerify))
+	s.mux.HandleFunc("POST /admin/panel-cert/cancel", s.requireAdmin(s.panelCertCancel))
+	s.mux.HandleFunc("POST /admin/panel-cert/clear", s.requireAdmin(s.panelCertClear))
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 
@@ -255,9 +262,28 @@ func (s *Server) SetTLSConfig(cfg *tls.Config) {
 	s.tlsCfg = cfg
 }
 
+// SetPanelCerts 注入面板证书管理器。
+func (s *Server) SetPanelCerts(p *panelCerts) {
+	s.panelCerts = p
+}
+
+// PanelCerts 返回面板证书管理器，供启动流程读取证书路径。
+func (s *Server) PanelCerts() *panelCerts { return s.panelCerts }
+
 // SetACMEHTTP 注入 ACME HTTP-01 校验处理器。
+//
+// 面板自己的监听端口通常不是 80，校验请求会先到本机节点的入口，
+// 所以注入之后要让已在运行的入口重新拿一次——否则它还在用旧配置。
 func (s *Server) SetACMEHTTP(h http.Handler) {
 	s.acmeHTTP = h
+
+	s.local.mu.Lock()
+	rt := s.local.rt
+	s.local.mu.Unlock()
+
+	if rt != nil {
+		rt.SetACMEHandler(h)
+	}
 }
 
 // healthz 是最小健康检查：只证明进程活着且数据库可读。

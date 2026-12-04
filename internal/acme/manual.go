@@ -64,6 +64,9 @@ type DNSIssuer struct {
 	cacheDir string
 	email    string
 
+	// singleName 为真时只申请裸域名，不带泛域名（面板证书用）
+	singleName bool
+
 	mu      sync.Mutex
 	pending *PendingTXT
 }
@@ -90,6 +93,21 @@ func NewDNSIssuer(cacheDir, email, caURL string) (*DNSIssuer, error) {
 		cacheDir: cacheDir,
 		email:    strings.TrimSpace(email),
 	}, nil
+}
+
+// NewPanelIssuer 创建只申请裸域名（不带泛域名）的签发器。
+//
+// 面板自己的证书只需要一个名字。走泛域名那套会多一条授权、多一个
+// TXT 值，而页面上只显示一条，用户加完以为齐了，实际上永远等不到。
+func NewPanelIssuer(cacheDir, email, caURL string) (*DNSIssuer, error) {
+	d, err := NewDNSIssuer(cacheDir, email, caURL)
+	if err != nil {
+		return nil, err
+	}
+
+	d.singleName = true
+
+	return d, nil
 }
 
 // loadOrCreateAccountKey 读取已有的 ACME 账户密钥，没有就生成一套。
@@ -161,8 +179,14 @@ func (d *DNSIssuer) Start(ctx context.Context, suffix string) (*PendingTXT, erro
 	//
 	// 不限定层级：后缀是 example.com 就是 *.example.com，
 	// 是 frp.example.com 就是 *.frp.example.com，更深的同理。
-	wildcard := "*." + suffix
-	names := []string{wildcard, suffix}
+	//
+	// 面板自己的证书走同样的流程，但它只要一个名字：带上泛域名会多出
+	// 一条授权、多一个 TXT 值，加漏一个就一直等不到验证通过。
+	names := []string{"*." + suffix, suffix}
+
+	if d.singleName {
+		names = []string{suffix}
+	}
 
 	if err := d.ensureAccount(ctx); err != nil {
 		return nil, fmt.Errorf("注册 ACME 账户失败：%w", err)
@@ -179,7 +203,7 @@ func (d *DNSIssuer) Start(ctx context.Context, suffix string) (*PendingTXT, erro
 	}
 
 	p := &PendingTXT{
-		Domain:     wildcard,
+		Domain:     names[0],
 		Names:      names,
 		Created:    time.Now(),
 		order:      order,

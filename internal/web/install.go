@@ -272,7 +272,17 @@ trap 'rm -f "$TMP"' EXIT
 # 所以同一个文件依次试几个公开加速镜像。这不是「回退到别的来源」，
 # 拿到的永远是同一个 Release 产物，只是换条路走。
 download() {
-    for u in "$URL" "https://ghfast.top/$URL" "https://gh-proxy.com/$URL"; do
+    # 只对 GitHub 地址试镜像：面板自己的 /dl/ 地址套上去只会拿到 403/404，
+# 还会把真实原因盖掉。
+CANDIDATES="$URL"
+
+case "$URL" in
+    *github.com*|*githubusercontent.com*)
+        CANDIDATES="$URL https://ghfast.top/$URL https://gh-proxy.com/$URL"
+        ;;
+esac
+
+for u in $CANDIDATES; do
         printf '    尝试 %s\n' "$u"
 
         if command -v curl >/dev/null 2>&1; then

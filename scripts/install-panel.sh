@@ -65,12 +65,11 @@ done
 
 say() { echo "==> $*"; }
 
-# 配了域名就默认监听 443：Let's Encrypt 的校验只有两条路——80 端口的
-# HTTP-01 和 443 端口的 TLS-ALPN-01。装在非 443 端口上两条都走不通，
-# 证书申请会失败，而失败信息只是一句 no viable challenge type found。
-if [ -n "$DOMAIN" ] && [ "$LISTEN" = ":8443" ]; then
-    LISTEN=":443"
-fi
+# 控制台默认留在 8443，不抢 80 / 443。
+#
+# 那两个端口留给本机节点：隧道入口要占 443，证书校验的 HTTP-01 也要走
+# 80。面板配了域名时，校验请求由节点入口代答（见 SetACMEHTTP），
+# 面板自己不需要监听这两个端口。
 
 if [ "$(id -u)" != "0" ]; then
     echo "需要 root 权限：curl ... | sudo sh -s -- ..." >&2

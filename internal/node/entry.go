@@ -73,7 +73,7 @@ func (e *entry) stop() {
 }
 
 func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certificate, spec *Spec,
-	panelHost string, panelHandler http.Handler, log *slog.Logger) error {
+	panelHost string, panelHandler http.Handler, acmeHandler http.Handler, log *slog.Logger) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -118,6 +118,7 @@ func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certific
 		// 这样 80 / 443 只有一个进程在占。
 		PanelHost:    panelHost,
 		PanelHandler: panelHandler,
+		ACMEHTTP:     acmeHandler,
 	})
 
 	if err != nil {

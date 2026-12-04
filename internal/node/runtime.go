@@ -24,6 +24,10 @@ type Runtime struct {
 	panelHost    string
 	panelHandler http.Handler
 
+	// 面板申请证书时，80 端口上的 ACME 校验也要由入口代答：
+	// 面板自己在 8443 上，够不到 80。
+	acmeHTTP http.Handler
+
 	mgr *frps.Manager
 	ent *entry
 
@@ -61,6 +65,16 @@ func (r *Runtime) SetPanel(host string, handler http.Handler) {
 	r.mu.Unlock()
 }
 
+// SetACMEHandler 让入口代答面板的 ACME HTTP-01 校验。
+//
+// 面板监听的不是 80 端口，证书校验的请求会先到入口；不接这一段的话，
+// 面板配了域名也申请不到证书，只能报 no viable challenge type found。
+func (r *Runtime) SetACMEHandler(h http.Handler) {
+	r.mu.Lock()
+	r.acmeHTTP = h
+	r.mu.Unlock()
+}
+
 func (r *Runtime) Apply(ctx context.Context, spec *Spec, cert *Certificate, log *slog.Logger) error {
 	if spec == nil {
 		return fmt.Errorf("没有可用的配置")
@@ -79,10 +93,10 @@ func (r *Runtime) Apply(ctx context.Context, spec *Spec, cert *Certificate, log 
 	}
 
 	r.mu.Lock()
-	ph, phandler := r.panelHost, r.panelHandler
+	ph, phandler, ach := r.panelHost, r.panelHandler, r.acmeHTTP
 	r.mu.Unlock()
 
-	if err := r.ent.start(ctx, r.mgr, cert, spec, ph, phandler, log); err != nil {
+	if err := r.ent.start(ctx, r.mgr, cert, spec, ph, phandler, ach, log); err != nil {
 		return err
 	}
 

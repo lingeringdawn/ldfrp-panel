@@ -50,6 +50,7 @@ func (s *Server) LocalEnabled() bool {
 	return s.settings.Bool(setLocalEnabled, false)
 }
 
+
 // LocalRunning 报告本机节点当前是否在跑。
 func (s *Server) LocalRunning() bool {
 	s.local.mu.Lock()
@@ -114,6 +115,12 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 	// 隧道流量全吃掉。
 	if host := s.panelHostForNode(); host != "" {
 		rt.SetPanel(host, s.Handler())
+	}
+
+	// 面板的证书校验也走这个入口：面板自己不在 80 端口上，
+	// 让入口代答 /.well-known/acme-challenge/。
+	if s.acmeHTTP != nil {
+		rt.SetACMEHandler(s.acmeHTTP)
 	}
 
 	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {

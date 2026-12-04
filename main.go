@@ -15,17 +15,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"strings"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/lingeringdawn/ldfrp-panel/internal/acme"
 	"github.com/lingeringdawn/ldfrp-panel/internal/agent"
 	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
-	"github.com/lingeringdawn/ldfrp-panel/internal/cert"
 	"github.com/lingeringdawn/ldfrp-panel/internal/certstore"
 	"github.com/lingeringdawn/ldfrp-panel/internal/config"
 	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
@@ -161,13 +158,8 @@ func run() error {
 		logger.Info("已创建初始管理员", "user", orNone(cfg.AdminUser))
 	}
 
-	// 设置里启用了本机节点就激活面板自己的节点功能。
-	// 这里失败不阻断面板启动：面板本身还能用，只是这台机器不对外服务。
-	if err := srv.StartLocal(logger); err != nil {
-		logger.Warn("本机节点未能激活", "err", err)
-	}
-
-	defer srv.StopLocal()
+	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/
+	srv.SetPanelCerts(web.NewPanelCerts(cfg.PanelCertDir(), cfg.Domain, cfg.ACMEEmail, cfg.ACMEURL()))
 
 	// ---- 证书 ----
 	//
@@ -175,6 +167,9 @@ func run() error {
 	//
 	// 没配域名时只跑 HTTP，不用自签证书兜底：浏览器不信任自签证书，
 	// 访问者要先装一张根证书才能访问，这与「把面板地址发给别人」的用法冲突。
+	//
+	// 放在启动本机节点之前：证书校验要靠节点入口的 80 端口代答，
+	// 入口起来时就得拿到那个 handler，否则它一开始就是残缺的。
 	certCfg, err := setupCert(ctx, cfg, srv, logger)
 	if err != nil {
 		return err
@@ -191,13 +186,26 @@ func run() error {
 		srv.SetTLSConfig(certCfg)
 	}
 
+
+	// 设置里启用了本机节点就激活面板自己的节点功能。
+	// 这里失败不阻断面板启动：面板本身还能用，只是这台机器不对外服务。
+	if err := srv.StartLocal(logger); err != nil {
+		logger.Warn("本机节点未能激活", "err", err)
+	}
+
+	defer srv.StopLocal()
+
 	// ---- 后台维护 ----
 	go housekeeping(ctx, logger, db, settings, sessions,
 		store.NewLoginAttempts(db), store.NewDeployTokens(db))
 
 	// 下一步该干什么，这里说清楚。启动日志是部署者一定会看到的地方，
 	// 让他自己去猜「然后呢」不合适。
-	logger.Info("浏览器打开控制台", "地址", consoleURL(cfg))
+	if cfg.Domain != "" {
+		logger.Info("控制台地址", "https", "https://"+cfg.Domain+portSuffix(cfg.Listen), "http", "http://"+cfg.Domain+portSuffix(cfg.Listen))
+	} else {
+		logger.Info("控制台地址", "http", "http://<这台机器的地址>"+portSuffix(cfg.Listen))
+	}
 
 	if initialPass != "" {
 		logger.Info("用下面这组账密登录，登录后请立即修改密码",
@@ -209,50 +217,11 @@ func run() error {
 	return srv.Start(ctx)
 }
 
-// listenPort 取出监听地址里的端口部分。
-func listenPort(addr string) string {
-	if i := strings.LastIndex(addr, ":"); i >= 0 {
-		return addr[i+1:]
-	}
 
-	return ""
-}
-
-// consoleURL 拼出控制台的访问地址，用来在启动时告诉部署者打开哪个。
-func consoleURL(cfg *config.Config) string {
-	host := cfg.Domain
-	if host == "" {
-		// 没配域名就不知道从哪个地址访问：启动时探测公网 IP 要多等一次
-		// 网络请求，不如把这个位置留出来
-		host = "<这台机器的地址>"
-	}
-
-	port := ""
-	if i := strings.LastIndex(cfg.Listen, ":"); i >= 0 {
-		port = cfg.Listen[i:]
-	}
-
-	scheme := "http"
-	if cfg.Domain != "" {
-		scheme = "https"
-	}
-
-	// 443 / 80 不用写端口
-	if (scheme == "https" && port == ":443") || (scheme == "http" && port == ":80") {
-		port = ""
-	}
-
-	return scheme + "://" + host + port
-}
 
 // setupCert 按配置选择证书来源。
 func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *slog.Logger) (*tls.Config, error) {
-	var (
-		mode     cert.Mode
-		acmeCfg  *tls.Config
-		acmeHTTP http.Handler
-		hosts    []string
-	)
+	var hosts []string
 
 	if cfg.Domain != "" {
 		hosts = append(hosts, cfg.Domain)
@@ -275,57 +244,34 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 		return nil, nil
 	}
 
-	// 证书校验只有两条路：80 端口的 HTTP-01、443 端口的 TLS-ALPN-01。
-	// 监听在其他端口时两条都走不通，申请必然失败——而失败信息只有一句
-	// no viable challenge type found，看到的人不知道该怎么办。
-	if port := listenPort(cfg.Listen); port != "80" && port != "443" {
-		log.Warn("端口不是 80 或 443，证书申请会失败",
-			"当前", cfg.Listen,
-			"原因", "Let's Encrypt 只能从 80 或 443 校验域名归属",
-			"怎么办", "把配置文件里的 listen 改成 ':443'，或者去掉 domain 只跑 HTTP")
-	}
 
-	{
-		mode = cert.ModeACME
-
-		mgr, err := acme.New(acme.Options{
-			CacheDir:   cfg.CertDir(),
-			Email:      cfg.ACMEEmail,
-			Decision:   srv.CertDecision,
-			UseStaging: cfg.ACMEStaging,
-		})
-
-		if err != nil {
-			log.Warn("ACME 初始化失败，控制台只能走 HTTP", "err", err)
-
-			return nil, nil
-		} else {
-			if n, err := mgr.Preload(ctx); err == nil && n > 0 {
-				log.Info("已加载缓存的证书", "count", n)
-			}
-
-			acmeCfg = mgr.TLSConfig()
-			acmeHTTP = mgr.HTTPHandler(http.NotFoundHandler())
-		}
-	}
-
-	provider, err := cert.New(cert.Options{
-		Mode:       mode,
-		CertDir:    cfg.CertDir(),
-		Hosts:      hosts,
-		ACMEConfig: acmeCfg,
-	})
+	// 证书用 DNS-01 手动申请，不像隧道证书那样需要 80 / 443。
+	//
+	// 面板通常不占这两个端口——它们留给节点接隧道。之前用 autocert 的
+	// HTTP-01 / TLS-ALPN-01，面板装在非标端口时两条路都走不通，只能报
+	// no viable challenge type found，而没证书又登不进界面上开节点，
+	// 绕成一个死循环。
+	cert, err := srv.PanelCerts().Load()
 	if err != nil {
-		return nil, fmt.Errorf("初始化证书失败：%w", err)
+		log.Warn("面板证书读取失败，先按 HTTP 提供", "err", err)
+
+		return nil, nil
 	}
 
-	if acmeHTTP != nil {
-		srv.SetACMEHTTP(acmeHTTP)
+	if cert == nil {
+		log.Warn("面板还没有证书，当前按 HTTP 提供",
+			"怎么申请", "登录后在「设置」页申请，按提示到 DNS 服务商加一条 TXT",
+			"注意", "没有证书时不要把这个地址暴露到公网")
+
+		return nil, nil
 	}
 
-	log.Info("控制台启用了 ACME 自动证书", "domain", cfg.Domain)
+	log.Info("已加载面板证书", "domain", cfg.Domain)
 
-	return provider.TLSConfig(), nil
+	return &tls.Config{
+		Certificates: []tls.Certificate{*cert},
+		MinVersion:   tls.VersionTLS12,
+	}, nil
 }
 
 // housekeeping 定期清理过期数据。
@@ -431,3 +377,19 @@ func orNone(v string) string {
 }
 
 var _ = errors.Is
+
+// portSuffix 从监听地址里取出 :端口，:80 / :443 这种标准端口直接省掉。
+func portSuffix(addr string) string {
+	i := strings.LastIndex(addr, ":")
+	if i < 0 {
+		return ""
+	}
+
+	port := addr[i:]
+
+	if port == ":80" || port == ":443" {
+		return ""
+	}
+
+	return port
+}

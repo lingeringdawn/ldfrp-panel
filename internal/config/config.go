@@ -201,6 +201,20 @@ func (c *Config) CertDir() string {
 	return filepath.Join(c.DataDir, "certs")
 }
 
+// PanelCertDir 是面板自己那张证书的目录。
+func (c *Config) PanelCertDir() string {
+	return filepath.Join(c.DataDir, "panel-cert")
+}
+
+// ACMEURL 返回 ACME 目录地址，按是否用测试环境选择。留空即生产环境。
+func (c *Config) ACMEURL() string {
+	if c.ACMEStaging {
+		return "https://acme-staging-v02.api.letsencrypt.org/directory"
+	}
+
+	return ""
+}
+
 // Load 解析命令行参数并校验。
 func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("ldfrpd", flag.ContinueOnError)

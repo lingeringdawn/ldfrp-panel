@@ -33,7 +33,77 @@
       </label>
     </div>
 
-    <button class="btn primary" type="submit">保存设置</button>
+    <h3 class="card-title" style="font-size:14px;margin-top:18px">面板证书</h3>
+{{$pc := .PanelCert}}
+{{if eq $pc.Domain ""}}
+<p class="hint" style="margin:4px 0 0">
+  配置文件里还没有填 domain。填上域名并重启后，才能在这里申请证书。
+</p>
+{{else}}
+<p class="hint" style="margin:4px 0 0">
+  这张证书给面板自己用，绑定 <strong>{{$pc.Domain}}</strong>。
+  走 DNS 验证，不需要面板占用 80 / 443。
+</p>
+
+{{if $pc.Pending}}
+<table class="kv" style="margin:10px 0">
+  <tbody>
+    <tr><td style="padding:2px 12px 2px 0">类型</td><td><code>TXT</code></td></tr>
+    <tr><td style="padding:2px 12px 2px 0">名称</td>
+        <td><code>{{$pc.Pending.RecordName}}</code><br>
+        <span class="hint">只填前缀时用 <code>{{$pc.Pending.RecordShort}}</code></span></td></tr>
+    <tr><td style="padding:2px 12px 2px 0">值</td>
+        <td><code style="word-break:break-all">{{$pc.Pending.Value}}</code></td></tr>
+  </tbody>
+</table>
+<div style="display:flex;gap:8px">
+  <form method="post" action="/admin/panel-cert/verify" class="inline">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn primary sm" type="submit">开始验证</button>
+  </form>
+  <form method="post" action="/admin/panel-cert/cancel" class="inline">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn ghost sm" type="submit">取消</button>
+  </form>
+</div>
+<p class="hint" style="margin:8px 0 0">
+  记录生效需要一点时间，一直不通过就等几分钟再点。
+</p>
+{{else if $pc.HasCert}}
+<p style="margin:10px 0 0">
+  <span class="pill {{if $pc.Expired}}off{{else if $pc.Expiring}}warn{{else}}ok{{end}}">
+    {{if $pc.Expired}}已过期{{else}}{{$pc.NotAfter}}（剩余 {{$pc.DaysLeft}} 天）{{end}}
+  </span>
+</p>
+{{if $pc.Expiring}}
+<p class="hint" style="margin:6px 0 0">
+  快到期了。到期前重新申请一次，签发后重启面板生效。
+</p>
+{{end}}
+<div style="display:flex;gap:8px;margin-top:10px">
+  <form method="post" action="/admin/panel-cert/start" class="inline">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn ghost sm" type="submit">重新申请</button>
+  </form>
+  <form method="post" action="/admin/panel-cert/clear" class="inline"
+        data-confirm="删掉面板证书？重启后只能通过 HTTP 访问，需要重新申请才能恢复 HTTPS。">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn danger sm" type="submit">清除</button>
+  </form>
+</div>
+{{else}}
+<p style="margin:10px 0 0"><span class="pill warn">未配置</span></p>
+<p class="hint" style="margin:6px 0 0">
+  现在只能通过 HTTP 访问面板。申请证书后重启，就会自动切到 HTTPS。
+</p>
+<form method="post" action="/admin/panel-cert/start" class="inline" style="margin-top:10px">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <button class="btn primary sm" type="submit">申请证书</button>
+</form>
+{{end}}
+{{end}}
+
+<button class="btn primary" type="submit">保存设置</button>
   </form>
 </section>
 
