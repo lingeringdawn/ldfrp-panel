@@ -178,7 +178,7 @@
             {{end}}
           </td>
         </tr>
-        <tr id="edit-{{.Node.ID}}" hidden>
+        <tr id="edit-{{.Node.ID}}" {{if ne .Node.ID $.ExpandID}}hidden{{end}}>
           <td colspan="6">
             <form method="post" action="/admin/nodes/{{.Node.ID}}/update" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
@@ -283,10 +283,12 @@
               <div style="display:flex;gap:8px">
                 <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/verify" class="inline">
                   <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="expand" value="{{$.Node.ID}}">
                   <button class="btn primary sm" type="submit">开始验证</button>
                 </form>
                 <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/cancel" class="inline">
                   <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="expand" value="{{$.Node.ID}}">
                   <button class="btn ghost sm" type="submit">取消</button>
                 </form>
               </div>
@@ -300,6 +302,7 @@
                   </p>
                   <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/start" class="form">
                     <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="expand" value="{{$.Node.ID}}">
                     <label class="field">
                       <span>邮箱<span class="opt">（可选）</span></span>
                       <input name="acme_email" type="email" value="{{$cert.Email}}" placeholder="you@example.com">
@@ -317,6 +320,7 @@
                   </p>
                   <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/upload" class="form">
                     <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="expand" value="{{$.Node.ID}}">
                     <label class="field">
                       <span>证书链（PEM）</span>
                       <textarea name="cert_pem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
@@ -334,6 +338,7 @@
               <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/clear" class="inline" style="margin-top:8px"
                     data-confirm="清除后此节点上的 HTTPS 隧道停止工作，确定吗？">
                 <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="expand" value="{{$.Node.ID}}">
                 <button class="btn ghost sm" type="submit">清除证书</button>
               </form>
               {{end}}

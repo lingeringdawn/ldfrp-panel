@@ -48,6 +48,9 @@ func (s *Server) nodesPage(w http.ResponseWriter, r *http.Request) {
 	d["Nodes"] = rows
 	d["Count"] = len(list)
 
+	// 证书操作之后不跳转，直接重新渲染这一页；展开哪一台从表单里带过来
+	d["ExpandID"] = expandID(r)
+
 	// 刚生成的部署命令只在生成的那一次显示
 	d["DeployCommand"] = popDeployCommand(w, r)
 	d["PanelURL"] = s.publicURL(r)
@@ -404,4 +407,23 @@ func portSuffix(addr string) string {
 	}
 
 	return port
+}
+// expandID 取出当前应该展开的节点。
+//
+// 证书操作提交之后直接重渲染页面，不跳转——跳回列表顶部会让人以为操作
+// 没生效，而且刚展开的那一行又收起来了。展开哪台跟着表单走。
+func expandID(r *http.Request) int64 {
+	raw := r.URL.Query().Get("expand")
+
+	if raw == "" {
+		_ = r.ParseForm()
+		raw = r.PostFormValue("expand")
+	}
+
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return id
 }

@@ -67,5 +67,14 @@
 
 <script src="/static/app.js?v={{.AssetVersion}}" defer></script>
 <script src="/static/confirm.js?v={{.AssetVersion}}" defer></script>
+<script>
+  // 证书这类操作是「提交后直接重画本页」，浏览器地址栏还停在 POST 的
+  // 那个地址上。改回来，刷新一次不会又提交一遍。
+  (function () {
+    var p = location.pathname;
+    var m = p.match(/^(\/admin\/nodes\/\d+\/cert\/\w+|\/admin\/panel-cert\/\w+)$/);
+    if (m) history.replaceState(null, "", p.indexOf("/nodes/") !== -1 ? "/admin/nodes" : "/admin/settings#panel-cert");
+  })();
+</script>
 </body>
 </html>

@@ -58,7 +58,7 @@ func (s *Server) tunnelCertStart(w http.ResponseWriter, r *http.Request) {
 
 	if s.tunnelCerts == nil {
 		setFlash(w, flashErr, "证书仓库没有初始化")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -66,7 +66,7 @@ func (s *Server) tunnelCertStart(w http.ResponseWriter, r *http.Request) {
 	suffix, err := s.certSuffixOf(r.Context(), nodeIDOf(r))
 	if err != nil || suffix == "" {
 		setFlash(w, flashErr, "这台节点还没有设置隧道域名后缀，先在节点页填上")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -75,7 +75,7 @@ func (s *Server) tunnelCertStart(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.PostFormValue("acme_email"))
 	if email != "" && !strings.Contains(email, "@") {
 		setFlash(w, flashErr, "邮箱格式不对。留空也能申请，只是收不到 CA 的通知")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -93,13 +93,13 @@ func (s *Server) tunnelCertStart(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.tunnelCerts.StartACME(r.Context(), suffix, email, caURL); err != nil {
 		s.log.Error("发起证书申请失败", "suffix", suffix, "err", err)
 		setFlash(w, flashErr, "申请失败："+err.Error())
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
 
 	setFlash(w, flashOK, "去你的 DNS 服务商添加下面的记录，加好之后回来点「开始验证」")
-	redirectNodes(w, r)
+	s.redirectNodes(w, r)
 }
 
 // tunnelCertVerify 在部署者确认记录已添加后继续验证。
@@ -112,7 +112,7 @@ func (s *Server) tunnelCertVerify(w http.ResponseWriter, r *http.Request) {
 
 	if s.tunnelCerts == nil {
 		setFlash(w, flashErr, "证书仓库没有初始化")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -120,14 +120,14 @@ func (s *Server) tunnelCertVerify(w http.ResponseWriter, r *http.Request) {
 	suffix, err := s.certSuffixOf(r.Context(), nodeIDOf(r))
 	if err != nil || suffix == "" {
 		setFlash(w, flashErr, "找不到对应的域名后缀")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
 
 	if s.tunnelCerts.PendingACME(suffix) == nil {
 		setFlash(w, flashErr, "没有待验证的申请，请重新点「申请证书」")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -135,13 +135,13 @@ func (s *Server) tunnelCertVerify(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.tunnelCerts.FinishACME(r.Context(), suffix); err != nil {
 		s.log.Error("证书验证失败", "suffix", suffix, "err", err)
 		setFlash(w, flashErr, "验证没通过："+err.Error())
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
 
 	setFlash(w, flashOK, "证书已签发，节点会在下次心跳时拿到")
-	redirectNodes(w, r)
+	s.redirectNodes(w, r)
 }
 
 // tunnelCertCancel 放弃当前申请。
@@ -159,7 +159,7 @@ func (s *Server) tunnelCertCancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	setFlash(w, flashOK, "已取消这次申请")
-	redirectNodes(w, r)
+	s.redirectNodes(w, r)
 }
 
 // tunnelCertUpload 接收部署者自己的证书。
@@ -172,7 +172,7 @@ func (s *Server) tunnelCertUpload(w http.ResponseWriter, r *http.Request) {
 
 	if s.tunnelCerts == nil {
 		setFlash(w, flashErr, "证书仓库没有初始化")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -180,7 +180,7 @@ func (s *Server) tunnelCertUpload(w http.ResponseWriter, r *http.Request) {
 	suffix, err := s.certSuffixOf(r.Context(), nodeIDOf(r))
 	if err != nil || suffix == "" {
 		setFlash(w, flashErr, "这台节点还没有设置隧道域名后缀")
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
@@ -188,13 +188,13 @@ func (s *Server) tunnelCertUpload(w http.ResponseWriter, r *http.Request) {
 	err = s.tunnelCerts.Upload(r.PostFormValue("cert_pem"), r.PostFormValue("key_pem"), suffix)
 	if err != nil {
 		setFlash(w, flashErr, err.Error())
-		redirectNodes(w, r)
+		s.redirectNodes(w, r)
 
 		return
 	}
 
 	setFlash(w, flashOK, "证书已保存，节点会在下次心跳时拿到")
-	redirectNodes(w, r)
+	s.redirectNodes(w, r)
 }
 
 // tunnelCertClear 清掉某台节点的证书。
@@ -212,11 +212,15 @@ func (s *Server) tunnelCertClear(w http.ResponseWriter, r *http.Request) {
 	}
 
 	setFlash(w, flashOK, "证书已清除，这台节点上的 HTTPS 隧道会停止工作")
-	redirectNodes(w, r)
+	s.redirectNodes(w, r)
 }
 
 // redirectNodes 回到节点页。证书操作都在那里。
-func redirectNodes(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
+// redirectNodes 重新渲染节点页，不跳转。
+//
+// 跳回列表顶部会让人以为操作没生效：刚展开的那一行又收起来了，新的
+// TXT 记录在下面看不到。这里直接把当前页画出来，展开状态跟着表单走。
+func (s *Server) redirectNodes(w http.ResponseWriter, r *http.Request) {
+	s.nodesPage(w, r)
 }
 
