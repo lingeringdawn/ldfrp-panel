@@ -119,7 +119,7 @@ func checkCert(r *diag.Report, cfg PanelConfig) {
 		r.Warn("cert", "访问时的安全提示",
 			"面板只提供 HTTP，浏览器会把连接标记为不安全",
 			"没有配置面板域名，申请不到浏览器信任的证书",
-			"在配置文件的 domain 里填上域名并指向本机，再重启面板",
+			"在配置文件的 domain 里填上域名，A 记录指向这台机器的公网地址（可用 curl ifconfig.me 查），再重启面板",
 			"或者在前面加一层反向代理，由它负责 TLS")
 
 	default:

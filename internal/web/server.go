@@ -198,7 +198,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
 	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
-	s.mux.HandleFunc("GET /diagnostics", s.requireUser(s.diagnosticsPage))
+	s.mux.HandleFunc("GET /diagnostics", s.requireAdmin(s.diagnosticsPage))
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 
@@ -224,7 +224,7 @@ func (s *Server) routes() {
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。
 	s.mux.HandleFunc("GET /dl/{os}/{arch}", s.binaries.Handle)
-	s.mux.HandleFunc("POST /diagnostics/run", s.runDiagnostics)
+	s.mux.HandleFunc("POST /diagnostics/run", s.requireAdmin(s.runDiagnostics))
 	// 本机节点：启用面板自身的节点功能
 	s.mux.HandleFunc("POST /nodes/local", s.requireAdmin(s.nodeLocalSave))
 	s.mux.HandleFunc("GET /install-panel.sh", s.installPanelScript)

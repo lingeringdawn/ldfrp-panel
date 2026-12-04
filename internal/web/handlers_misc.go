@@ -131,7 +131,16 @@ func (s *Server) registerSubmit(w http.ResponseWriter, r *http.Request) {
 	// 都能注册成管理员——那个「首个用户是主人」的便利设计只在
 	// 本机试用时成立。
 	groupName := s.settings.GetDefault("registration.default_group", "default")
-	status := s.settings.GetDefault("registration.default_status", "pending")
+
+	// 注册后的初始状态由「是否需要审核」决定。
+	//
+	// 之前读的是一个没有界面入口的 registration.default_status，
+	// 结果是设置里那个「需要管理员审核」的勾选框完全不起作用：
+	// 取消勾选后新用户照样卡在待审核。
+	status := "active"
+	if s.settings.Bool("registration.need_approval", false) {
+		status = "pending"
+	}
 
 	quota, err := s.groups.Quota(ctx, groupName)
 	if err != nil {

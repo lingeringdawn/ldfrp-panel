@@ -48,6 +48,9 @@ func (s *Server) newPage(w http.ResponseWriter, r *http.Request, title, active s
 	if u := userFrom(r); u != nil {
 		d["User"] = u
 		d["IsAdmin"] = s.groups.IsAdmin(r.Context(), u.GroupName)
+		// 待审核的账号能登录，但建不了隧道。不给这个提示的话，
+		// 用户会在界面上到处试，最后才发现是在等审核。
+		d["PendingApproval"] = !u.Active()
 	}
 
 	if msg := takeFlash(w, r, flashOK); msg != "" {

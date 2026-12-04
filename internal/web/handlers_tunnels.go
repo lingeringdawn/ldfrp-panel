@@ -280,15 +280,25 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 绑定设备
+	//
+	// 选中的设备不存在或者不属于自己时必须报错：静默丢掉的话，隧道会
+	// 建出来但绑不上设备，访问不通，而界面上看不出哪里不对。
 	if v := strings.TrimSpace(r.PostFormValue("device_id")); v != "" && v != "0" {
 		deviceID, err := strconv.ParseInt(v, 10, 64)
-		if err == nil {
-			dev, derr := s.devices.Find(ctx, deviceID)
+		if err != nil {
+			fail("设备参数不正确")
 
-			if derr == nil && dev.UserID == user.ID {
-				tunnel.DeviceID = &deviceID
-			}
+			return
 		}
+
+		dev, derr := s.devices.Find(ctx, deviceID)
+		if derr != nil || dev == nil || dev.UserID != user.ID {
+			fail("找不到这台设备，或者它不属于你")
+
+			return
+		}
+
+		tunnel.DeviceID = &deviceID
 	}
 
 	// 需要一个挂起的隧道对象来做域名与端口校验

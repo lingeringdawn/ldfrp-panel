@@ -140,16 +140,40 @@ else
 #
 # 改完需要重启服务：systemctl restart ldfrpd
 
+# 控制台监听地址
 listen = '$LISTEN'
+
+# 数据目录，数据库和隧道证书都在这里
 data_dir = '$DATA_DIR'
+
+# 面板的访问域名。填了会自动申请证书并改用 HTTPS；
+# 留空只提供 HTTP。填之前先把域名的 A 记录指向这台机器，并放行 80 端口
+# —— 申请证书时 Let's Encrypt 要从外部访问这个域名。
 domain = '$DOMAIN'
+
+# 证书到期提醒的接收邮箱，可以留空
 acme_email = '$EMAIL'
+
+# 用 Let's Encrypt 的测试环境。调试证书流程时打开，避免占用正式配额
 acme_staging = false
+
+# 强制面板只提供 HTTP。仅本机调试用，公网不要打开
 insecure = false
+
+# 隧道域名后缀的默认值。实际按节点配置，这里留空即可
 tunnel_domain = ''
+
+# 节点和设备下载二进制的地址模板，留空用默认的 GitHub Releases。
+# 自建镜像时改这里，可用 {version} {os} {arch} 占位
 node_source_url = ''
+
+# 运行角色：panel / node / agent，一般不用改
 mode = 'panel'
+
+# 节点的控制台地址，只有 mode = 'node' 时才用得上
 panel_url = ''
+
+# 节点的接入令牌，只有 mode = 'node' 时才用得上
 node_token = ''
 EOF
     chmod 600 "$CONF_PATH"

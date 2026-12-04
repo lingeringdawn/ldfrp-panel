@@ -51,7 +51,14 @@
   {{if .FlashOK}}<div class="flash ok" role="status">{{.FlashOK}}</div>{{end}}
   {{if .FlashErr}}<div class="flash err" role="alert">{{.FlashErr}}</div>{{end}}
 
-  {{template "content" .}}
+  {{if .PendingApproval}}
+<div class="flash warn" style="margin-bottom:14px">
+  账号还在等管理员放行。现在可以查看页面，但建不了隧道。
+  放行之后功能会直接可用，不用重新登录。
+</div>
+{{end}}
+
+{{template "content" .}}
 </main>
 
 <footer class="footer">
