@@ -44,13 +44,7 @@ func (s *Server) nodesPage(w http.ResponseWriter, r *http.Request) {
 	d["LocalEnabled"] = s.LocalEnabled()
 	d["LocalRunning"] = s.LocalRunning()
 	d["NodeEmptyHint"] = s.nodeEmptyHint()
-	d["LocalPorts"] = map[string]any{
-		"Bind":  settingInt(s, setLocalBind, 7000),
-		"Vhost": settingInt(s, setLocalVhost, 8080),
-		"HTTP":  settingInt(s, setLocalHTTPPort, 80),
-		"HTTPS": settingInt(s, setLocalHTTPS, 443),
-		"Allow": s.settings.Get(setLocalPorts),
-	}
+
 	d["Nodes"] = rows
 	d["Count"] = len(list)
 
@@ -138,6 +132,8 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := *n
+
 	bindPort := atoiOr(r.PostFormValue("bind_port"), n.BindPort)
 	if bindPort < 1 || bindPort > 65535 {
 		setFlash(w, flashErr, "bindPort 必须在 1–65535 之间")
@@ -175,6 +171,21 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	if err := s.nodes.Update(ctx, n); err != nil {
 		s.log.Error("更新节点失败", "err", err)
 		setFlash(w, flashErr, "保存失败")
+
+		http.Redirect(w, r, "/nodes", http.StatusSeeOther)
+
+		return
+	}
+
+	// 本机节点没有心跳那条链路，改完就地重新应用
+	if n.IsLocal {
+		s.notifyLocalNode()
+
+		if bindPort != before.BindPort {
+			setFlash(w, flashOK, fmt.Sprintf("已保存并应用。客户端连接端口改成 %d 了，记得在云防火墙放行它", bindPort))
+		} else {
+			setFlash(w, flashOK, "已保存并应用")
+		}
 
 		http.Redirect(w, r, "/nodes", http.StatusSeeOther)
 

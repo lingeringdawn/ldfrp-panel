@@ -224,14 +224,22 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 		}
 	}
 
-	n.BindPort = settingInt(s, setLocalBind, 7000)
-	n.VhostHTTPPort = settingInt(s, setLocalVhost, 8080)
-	n.EntryHTTPPort = settingInt(s, setLocalHTTPPort, 80)
-	n.EntryHTTPSPort = settingInt(s, setLocalHTTPS, 443)
-	n.AllowPorts = s.settings.Get(setLocalPorts)
+	// 端口只在新建时给一套默认值。已有记录以节点页里保存的为准——
+	// 每次启动都用设置覆盖的话，在节点页改过的端口会被打回去。
+	if n.ID == 0 {
+		n.BindPort = settingInt(s, setLocalBind, 7000)
+		n.VhostHTTPPort = settingInt(s, setLocalVhost, 8080)
+		n.EntryHTTPPort = settingInt(s, setLocalHTTPPort, 80)
+		n.EntryHTTPSPort = settingInt(s, setLocalHTTPS, 443)
+		n.AllowPorts = strings.TrimSpace(s.settings.Get(setLocalPorts))
 
-	if n.AllowPorts == "" {
-		n.AllowPorts = "30000-39999"
+		if n.AllowPorts == "" {
+			n.AllowPorts = "30000-39999"
+		}
+
+		if n.DomainSuffix == "" {
+			n.DomainSuffix = store.NormalizeDomain(s.settings.Get("tunnel.domain_suffix"))
+		}
 	}
 
 	if n.FrpToken == "" {
@@ -332,29 +340,17 @@ func (s *Server) nodeLocalSave(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
+	// 这里只切开关。端口、域名、证书都在节点页按节点保存，
+	// 不再从这里写一遍，否则两处数据源会互相覆盖。
 	enable := r.PostFormValue("enable") == "1"
 
-	// 端口只在勾选启用时读：停用按钮那个表单不带端口字段，
-	// 直接存会把它们全写成 0。
+	value := "0"
 	if enable {
-		values := map[string]string{
-			setLocalBind:     r.PostFormValue("bind_port"),
-			setLocalVhost:    r.PostFormValue("vhost_http_port"),
-			setLocalHTTPPort: r.PostFormValue("entry_http_port"),
-			setLocalHTTPS:    r.PostFormValue("entry_https_port"),
-			setLocalPorts:    r.PostFormValue("allow_ports"),
-			setLocalEnabled:  "1",
-		}
+		value = "1"
+	}
 
-		for k, v := range values {
-			if err := s.settings.Set(ctx, k, strings.TrimSpace(v)); err != nil {
-				s.log.Error("保存本机节点设置失败", "key", k, "err", err)
-			}
-		}
-	} else {
-		if err := s.settings.Set(ctx, setLocalEnabled, "0"); err != nil {
-			s.log.Error("停用本机节点失败", "err", err)
-		}
+	if err := s.settings.Set(ctx, setLocalEnabled, value); err != nil {
+		s.log.Error("切换本机节点失败", "err", err)
 	}
 
 	if err := s.StartLocal(s.log); err != nil {
