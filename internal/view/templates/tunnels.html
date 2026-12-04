@@ -38,26 +38,28 @@
     <form method="post" action="/tunnels" class="form">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
 
+      <h3 class="section-label">基本信息</h3>
       <div class="row2">
+        <label class="field">
+          <span>名称</span>
+          <input name="name" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" placeholder="my_service">
+          <em class="hint">3–32 位，只能用字母、数字和下划线</em>
+        </label>
         <label class="field">
           <span>类型</span>
           <select name="type" id="type" onchange="ldTypeChange()">
-            <option value="tcp">TCP — 用「地址:端口」访问，适合远程桌面、数据库</option>
-            <option value="udp">UDP — 用「地址:端口」访问，适合游戏、语音</option>
-            <option value="http">HTTP — 用网址访问，适合网页服务</option>
-            <option value="https">HTTPS — 用网址访问，且你的服务本身已是 https</option>
+            <option value="tcp">TCP</option>
+            <option value="udp">UDP</option>
+            <option value="http">HTTP</option>
+            <option value="https">HTTPS</option>
           </select>
-        </label>
-        <label class="field">
-          <span>给它起个名字</span>
-          <input name="name" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" placeholder="my_service">
-          <em class="hint">3–32 位，只能用字母、数字和下划线</em>
+          <em class="hint" id="type-hint"></em>
         </label>
       </div>
 
       <div class="row2">
         <label class="field">
-          <span>经由哪个节点</span>
+          <span>节点</span>
           <select name="node_id" required>
             {{range .Nodes}}
             <option value="{{.ID}}">{{.Name}}（{{.Types}}{{if .Suffix}} · {{.Suffix}}{{end}}）</option>
@@ -65,41 +67,43 @@
           </select>
         </label>
         <label class="field">
-          <span>跑在哪台设备上<span class="opt">（可选）</span></span>
+          <span>设备<span class="opt">（可选）</span></span>
           <select name="device_id">
             <option value="0">暂不绑定</option>
             {{range .Devices}}
             <option value="{{.ID}}">{{.Name}}{{if .Online}}（在线）{{end}}</option>
             {{end}}
           </select>
-          <em class="hint">没绑定设备的隧道不会真正工作，之后可以再绑</em>
         </label>
       </div>
 
-      <div class="row3">
+      <h3 class="section-label">服务地址</h3>
+      <div class="row2">
         <label class="field">
-          <span>你服务的地址</span>
+          <span>地址</span>
           <input name="local_ip" value="127.0.0.1" maxlength="64">
         </label>
         <label class="field">
-          <span>你服务的端口</span>
+          <span>端口</span>
           <input name="local_port" type="number" min="1" max="65535" required placeholder="8080">
-        </label>
-        <label class="field" id="remote-port-field">
-          <span>对外用的端口<span class="opt">（留空自动分配）</span></span>
-          <input name="remote_port" type="number" min="1" max="65535">
         </label>
       </div>
 
-      <label class="field" id="domain-field" hidden>
-        <span>对外用的域名<span class="opt">（留空自动分配）</span></span>
-        <input name="domain" maxlength="191" placeholder="my.frp.example.com">
-        <em class="hint">留空会按所选节点的后缀自动分配；自定义时需与节点后缀一致，见页首说明</em>
-      </label>
+      <h3 class="section-label">对外访问</h3>
+      <div class="row2">
+        <label class="field" id="remote-port-field">
+          <span>端口<span class="opt">（留空自动分配）</span></span>
+          <input name="remote_port" type="number" min="1" max="65535">
+        </label>
+        <label class="field" id="domain-field" hidden>
+          <span>域名<span class="opt">（留空自动分配）</span></span>
+          <input name="domain" maxlength="191" placeholder="my.frp.example.com">
+        </label>
+      </div>
 
       <div class="row2" id="http-extra" hidden>
         <label class="field" id="locations-field">
-          <span>只转发某个路径<span class="opt">（可选）</span></span>
+          <span>转发路径<span class="opt">（可选）</span></span>
           <input name="locations" maxlength="255" placeholder="/api">
         </label>
         <label class="field" id="host-header-field">
@@ -108,14 +112,15 @@
         </label>
       </div>
 
-      <p class="hint" id="type-hint" hidden></p>
-
+      <h3 class="section-label">选项</h3>
       <div class="checks">
         <label class="check"><input type="checkbox" name="use_encryption" value="1"><span>加密</span></label>
         <label class="check"><input type="checkbox" name="use_compression" value="1"><span>压缩</span></label>
       </div>
 
-      <button class="btn primary" type="submit">创建</button>
+      <div class="form-actions">
+        <button class="btn primary" type="submit">创建</button>
+      </div>
     </form>
   </div>
   {{else}}
