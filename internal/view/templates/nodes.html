@@ -244,6 +244,9 @@
                 <span class="pill {{if $cert.Expired}}off{{else if $cert.Expiring}}warn{{else}}ok{{end}}" style="font-size:11px">
                   {{$cert.NotAfter}}（{{$cert.DaysLeft}} 天）
                 </span>
+                {{if eq $cert.Source "panel"}}
+                <span class="hint" style="font-size:11.5px">由面板证书覆盖，这台节点不用另签</span>
+                {{end}}
                 {{else}}
                 <span class="pill warn" style="font-size:11px">未配置</span>
                 {{end}}

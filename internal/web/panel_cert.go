@@ -347,3 +347,62 @@ func (s *Server) panelCertClear(w http.ResponseWriter, r *http.Request) {
 
 	http.Redirect(w, r, "/admin/settings", http.StatusSeeOther)
 }
+
+// Covers 报告面板证书是否覆盖某个隧道后缀。
+//
+// 面板统一入口时，本机节点的 HTTPS 由面板那张证书提供，节点自己
+// 不需要再单独签一份。判断「这台节点有没有证书」得把这里算进去，
+// 否则界面上会写着「无证书」，而实际上访问是通的。
+func (p *panelCerts) Covers(suffix string) bool {
+	if suffix == "" {
+		return false
+	}
+
+	cert, err := p.Load()
+	if err != nil || cert == nil {
+		return false
+	}
+
+	leaf := cert.Leaf
+	if leaf == nil && len(cert.Certificate) > 0 {
+		if parsed, perr := parseLeaf(cert.Certificate[0]); perr == nil {
+			leaf = parsed
+		}
+	}
+
+	if leaf == nil {
+		return false
+	}
+
+	want := "*." + strings.TrimPrefix(strings.TrimPrefix(suffix, "*."), ".")
+
+	for _, name := range leaf.DNSNames {
+		n := strings.ToLower(strings.TrimSuffix(name, "."))
+		if n == want || n == strings.TrimPrefix(want, "*.") {
+			return true
+		}
+	}
+
+	return false
+}
+
+// PanelCertExpiry 返回面板证书的到期信息，供节点页展示。
+func (p *panelCerts) Expiry() (notAfter time.Time, daysLeft int, ok bool) {
+	cert, err := p.Load()
+	if err != nil || cert == nil {
+		return time.Time{}, 0, false
+	}
+
+	leaf := cert.Leaf
+	if leaf == nil && len(cert.Certificate) > 0 {
+		if parsed, perr := parseLeaf(cert.Certificate[0]); perr == nil {
+			leaf = parsed
+		}
+	}
+
+	if leaf == nil {
+		return time.Time{}, 0, false
+	}
+
+	return leaf.NotAfter, int(time.Until(leaf.NotAfter).Hours() / 24), true
+}
