@@ -101,11 +101,13 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 		}
 
 		deviceName := ""
+		deviceOnline := false
 
 		if t.DeviceID != nil {
 			for _, d := range devices {
 				if d.ID == *t.DeviceID {
 					deviceName = d.Name
+					deviceOnline = d.Online(90)
 				}
 			}
 		}
@@ -113,7 +115,8 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, map[string]any{
 			"Tunnel":     t,
 			"ShareURL":   share,
-			"DeviceName": deviceName,
+			"DeviceName":   deviceName,
+			"DeviceOnline": deviceOnline,
 			"TypeLabel":  strings.ToUpper(t.Type),
 			"Bound":      t.Bound(),
 			"Enabled":    t.Enabled,

@@ -145,21 +145,23 @@
             {{end}}
           </td>
           <td>
-            {{if .DeviceName}}{{.DeviceName}}{{else}}<span class="muted">未绑定</span>{{end}}
-          </td>
-          <td class="right">
             {{if $.Devices}}
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/bind" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               {{$row := .}}
-              <select name="device_id" onchange="this.form.submit()" class="mini">
+              <select name="device_id" onchange="this.form.submit()">
                 <option value="0" {{if not $row.BoundDevice}}selected{{end}}>未绑定</option>
                 {{range $.Devices}}
                 <option value="{{.ID}}" {{if eq $row.BoundDevice .ID}}selected{{end}}>{{.Name}}{{if not .Online}}（离线）{{end}}</option>
                 {{end}}
               </select>
             </form>
+            {{else}}
+            <span class="muted">—</span>
             {{end}}
+          </td>
+          <td class="right">
+
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/toggle" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               {{if .Enabled}}
@@ -175,6 +177,7 @@
             </form>
           </td>
         </tr>
+
       {{end}}
       </tbody>
     </table>

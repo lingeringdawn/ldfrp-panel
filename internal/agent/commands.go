@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"runtime"
 )
 
@@ -118,6 +119,14 @@ func downloadTo(url, near string) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		// 把服务端写的说明带出来：只有一句 HTTP 502 的话，看到的人
+		// 既不知道是面板版本没发布，也不知道该找谁。
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+
+		if msg := strings.TrimSpace(string(detail)); msg != "" {
+			return "", fmt.Errorf("%s（HTTP %d）", msg, resp.StatusCode)
+		}
+
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
