@@ -84,6 +84,11 @@ type HeartbeatRequest struct {
 	// Traffic 是各代理的当日累计流量，由控制台换算成增量
 	Traffic []ProxyTraffic `json:"traffic,omitempty"`
 
+	// EntryHTTP / EntryHTTPS 是入口实际绑定成功的端口，0 表示没起来。
+	// 控制台按它判断这台节点能跑哪几种隧道。
+	EntryHTTP  int `json:"entry_http,omitempty"`
+	EntryHTTPS int `json:"entry_https,omitempty"`
+
 	// Checks 是节点侧自检结果，控制台合并展示
 	Checks []diag.Check `json:"checks,omitempty"`
 }

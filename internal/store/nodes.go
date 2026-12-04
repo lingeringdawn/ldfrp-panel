@@ -54,6 +54,12 @@ type Node struct {
 	// 访问直接 404。所以后缀跟着节点走。
 	DomainSuffix string
 
+	// LiveEntryHTTP / LiveEntryHTTPS 是节点上报的实际监听端口，
+	// 0 表示那个入口没起来。判断隧道类型用它们，不用配置值——
+	// 配置里写了 80，80 也可能被别人占着。
+	LiveEntryHTTP  int
+	LiveEntryHTTPS int
+
 	// ConfigVersion 是控制台侧的最新配置版本
 	ConfigVersion int
 	// AppliedVersion 是节点已生效的版本
@@ -116,9 +122,9 @@ func (n *Node) Supports(typ string) bool {
 		// 端口段为空时没有可分配的端口，建不了
 		return n.HasTunnelPorts()
 	case TypeHTTP:
-		return n.VhostHTTPPort > 0
+		return n.VhostHTTPPort > 0 && n.LiveEntryHTTP > 0
 	case TypeHTTPS:
-		return n.VhostHTTPSPort > 0
+		return n.VhostHTTPSPort > 0 && n.LiveEntryHTTPS > 0
 	}
 
 	return false
@@ -161,7 +167,7 @@ const nodeColumns = `id, name, ip, bind_port, vhost_http_port, vhost_https_port,
 	public_http_port, public_https_port, created_at,
 	hostname, public_ip, node_ver, heartbeat_at, frps_running,
 	config_version, applied_version, entry_http_port, entry_https_port,
-	domain_suffix, subdomain_length`
+	domain_suffix, subdomain_length, live_entry_http, live_entry_https`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var (
@@ -178,7 +184,7 @@ func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 		&n.PublicHTTPPort, &n.PublicHTTPSPort, &n.CreatedAt,
 		&n.Hostname, &n.PublicIP, &n.NodeVersion, &n.HeartbeatAt, &frpsRunning,
 		&n.ConfigVersion, &n.AppliedVersion, &n.EntryHTTPPort, &n.EntryHTTPSPort,
-		&n.DomainSuffix, &n.SubdomainLength,
+		&n.DomainSuffix, &n.SubdomainLength, &n.LiveEntryHTTP, &n.LiveEntryHTTPS,
 	)
 	if err != nil {
 		return nil, err
@@ -349,6 +355,14 @@ func (r *Nodes) SetDomainSuffix(ctx context.Context, id int64, suffix string) er
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE nodes SET domain_suffix = ?, config_version = config_version + 1 WHERE id = ?`,
 		NormalizeDomain(suffix), id)
+
+	return err
+}
+// SetLiveEntries 记录节点上报的实际入口端口。
+func (r *Nodes) SetLiveEntries(ctx context.Context, id int64, httpPort, httpsPort int) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE nodes SET live_entry_http = ?, live_entry_https = ? WHERE id = ?`,
+		httpPort, httpsPort, id)
 
 	return err
 }

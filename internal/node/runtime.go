@@ -35,6 +35,10 @@ type Runtime struct {
 	applied int
 	spec    *Spec
 
+	// liveHTTP / liveHTTPS 是入口实际绑定成功的端口，0 表示没起来
+	liveHTTP  int
+	liveHTTPS int
+
 	// 入口顺带转发面板时，配置变化要能重建
 	mu sync.Mutex
 }
@@ -96,7 +100,12 @@ func (r *Runtime) Apply(ctx context.Context, spec *Spec, cert *Certificate, log 
 	ph, phandler, ach := r.panelHost, r.panelHandler, r.acmeHTTP
 	r.mu.Unlock()
 
-	if err := r.ent.start(ctx, r.mgr, cert, spec, ph, phandler, ach, log); err != nil {
+	if err := r.ent.start(ctx, r.mgr, cert, spec, ph, phandler, ach, func(live map[string]int) {
+		r.mu.Lock()
+		r.liveHTTP = live["HTTP"]
+		r.liveHTTPS = live["HTTPS"]
+		r.mu.Unlock()
+	}, log); err != nil {
 		return err
 	}
 
@@ -130,4 +139,15 @@ func (r *Runtime) Ports() (bindPort, httpPort, httpsPort int) {
 // Manager 暴露 frps 管理器给需要读取运行状态的调用方。
 func (r *Runtime) Manager() *frps.Manager {
 	return r.mgr
+}
+
+// LivePorts 返回入口实际绑定成功的端口，0 表示没起来。
+//
+// 控制台靠它判断这台节点能跑哪几种隧道：配置里写了 80 不等于 80 真的
+// 绑上了，80 被别的服务占着是常事。
+func (r *Runtime) LivePorts() (httpPort, httpsPort int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.liveHTTP, r.liveHTTPS
 }

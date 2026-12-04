@@ -52,6 +52,11 @@ type Options struct {
 	// ACMEHTTP 处理 80 端口上的 ACME 校验，可空。
 	ACMEHTTP http.Handler
 
+	// OnListening 在所有入口尝试绑定之后调用，参数是实际起来的入口
+	// 与它们的端口。配置里写了 80 不代表 80 绑得上——控制台要靠这个
+	// 判断这台节点究竟能跑哪几种隧道。
+	OnListening func(live map[string]int)
+
 	Log *slog.Logger
 }
 
@@ -132,6 +137,10 @@ func (g *Gateway) Start(ctx context.Context) error {
 		started int
 	)
 
+	// 实际起来的入口。上报给控制台后，它才好知道这台节点到底能跑
+	// 哪几种隧道——配置里写了 80 不等于 80 真的绑上了。
+	live := make(map[string]int)
+
 	for _, e := range entries {
 		ln, err := net.Listen("tcp", e.addr)
 
@@ -169,6 +178,12 @@ func (g *Gateway) Start(ctx context.Context) error {
 		started++
 		mu.Unlock()
 
+		if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok {
+			mu.Lock()
+			live[e.name] = tcpAddr.Port
+			mu.Unlock()
+		}
+
 		g.log.Info("入口已就绪", "entry", e.name, "addr", ln.Addr().String())
 
 		wg.Add(1)
@@ -180,6 +195,10 @@ func (g *Gateway) Start(ctx context.Context) error {
 				g.log.Error("入口异常退出", "err", err)
 			}
 		}(srv, ln)
+	}
+
+	if g.opts.OnListening != nil {
+		g.opts.OnListening(live)
 	}
 
 	if started == 0 {

@@ -140,6 +140,22 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 
 	s.markLocalApplied(ctx, n)
 
+	// 记下这台节点实际能对外提供什么。
+	//
+	// 面板统一入口时，隧道流量走的是面板的 80 / 443，本机节点自己
+	// 不监听那两个端口——但能力上它确实支持 HTTP / HTTPS 隧道，
+	// 所以按面板的监听端口算，而不是它自己的。
+	liveHTTP, liveHTTPS := rt.LivePorts()
+
+	if s.cfg != nil && s.cfg.Domain != "" {
+		liveHTTP = portFromAddr(s.cfg.HTTPListen)
+		liveHTTPS = portFromAddr(s.cfg.Listen)
+	}
+
+	if err := s.nodes.SetLiveEntries(ctx, n.ID, liveHTTP, liveHTTPS); err != nil {
+		log.Warn("记录本机节点入口能力失败", "err", err)
+	}
+
 	s.local.rt = rt
 	s.local.node = n
 
@@ -413,4 +429,18 @@ func (s *Server) markLocalApplied(ctx context.Context, n *store.Node) {
 
 		return
 	}
+}
+// portFromAddr 取出监听地址里的端口号，取不到时返回 0。
+func portFromAddr(addr string) int {
+	i := strings.LastIndex(addr, ":")
+	if i < 0 {
+		return 0
+	}
+
+	port, err := strconv.Atoi(addr[i+1:])
+	if err != nil {
+		return 0
+	}
+
+	return port
 }

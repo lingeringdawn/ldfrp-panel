@@ -280,13 +280,17 @@ func heartbeatLoop(
 				certVersion = state.TLS.Version
 			}
 
+			liveHTTP, liveHTTPS := rt.LivePorts()
+
 			resp, err := client.Heartbeat(ctx, state.NodeKey, HeartbeatRequest{
 				FrpsRunning:    rt.Started(),
 				AppliedVersion: applied,
 				Hostname:       host,
 				CertVersion:    certVersion,
 				Traffic:        collectTraffic(ctx, rt.Manager(), log),
-					Checks:         probe.snapshot(),
+				Checks:         probe.snapshot(),
+				EntryHTTP:      liveHTTP,
+				EntryHTTPS:     liveHTTPS,
 			})
 
 			if err != nil {

@@ -190,6 +190,10 @@ type heartbeatRequest struct {
 	// Traffic 是各代理的当日累计流量
 	Traffic []nodeProxyTraffic `json:"traffic"`
 
+	// EntryHTTP / EntryHTTPS 是入口实际绑定成功的端口，0 表示没起来
+	EntryHTTP  int `json:"entry_http"`
+	EntryHTTPS int `json:"entry_https"`
+
 	// Checks 是节点侧自检结果
 	Checks []diag.Check `json:"checks"`
 }
@@ -271,6 +275,14 @@ func (s *Server) handleNodeHeartbeat(w http.ResponseWriter, r *http.Request) {
 			s.log.Warn("记录流量失败", "node", n.Name, "err", err)
 		} else if in > 0 || out > 0 {
 			s.log.Debug("流量已入库", "node", n.Name, "in", in, "out", out)
+		}
+	}
+
+	// 记下入口实际能不能用。配置里写了 80 不等于 80 绑得上——
+	// 80 被别的服务占着是常事，隧道类型要按实际能力判断。
+	if req.EntryHTTP != n.LiveEntryHTTP || req.EntryHTTPS != n.LiveEntryHTTPS {
+		if err := s.nodes.SetLiveEntries(ctx, n.ID, req.EntryHTTP, req.EntryHTTPS); err != nil {
+			s.log.Warn("记录节点入口能力失败", "node", n.Name, "err", err)
 		}
 	}
 
