@@ -361,7 +361,7 @@ func (s *Server) nodeLocalSave(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "本机节点已停用")
 	}
 
-	http.Redirect(w, r, "/nodes", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
 }
 // panelHostForNode 返回面板自己的访问域名，供入口分流用。
 //

@@ -182,11 +182,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /tunnels/{id}/toggle", s.requireUser(s.tunnelToggle))
 
 	// 管理员
-	s.mux.HandleFunc("GET /nodes", s.requireAdmin(s.nodesPage))
-	s.mux.HandleFunc("POST /nodes/token", s.requireAdmin(s.nodeTokenCreate))
-	s.mux.HandleFunc("POST /nodes/{id}/update", s.requireAdmin(s.nodeUpdate))
-	s.mux.HandleFunc("POST /nodes/{id}/toggle", s.requireAdmin(s.nodeToggle))
-	s.mux.HandleFunc("POST /nodes/{id}/delete", s.requireAdmin(s.nodeDelete))
+	s.mux.HandleFunc("GET /admin/nodes", s.requireAdmin(s.nodesPage))
+	s.mux.HandleFunc("POST /admin/nodes/token", s.requireAdmin(s.nodeTokenCreate))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/update", s.requireAdmin(s.nodeUpdate))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/toggle", s.requireAdmin(s.nodeToggle))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/delete", s.requireAdmin(s.nodeDelete))
 
 	// 管理后台
 	s.mux.HandleFunc("GET /admin/users", s.requireAdmin(s.adminUsersPage))
@@ -198,16 +198,16 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))
 	s.mux.HandleFunc("GET /admin/traffic", s.requireAdmin(s.adminTrafficPage))
 	// 自检对普通用户也有用：他想知道自己的隧道为什么不通
-	s.mux.HandleFunc("GET /diagnostics", s.requireAdmin(s.diagnosticsPage))
+	s.mux.HandleFunc("GET /admin/diagnostics", s.requireAdmin(s.diagnosticsPage))
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
 
 	// 节点的隧道证书：申请 / 验证 / 上传 / 清除
-	s.mux.HandleFunc("POST /nodes/{id}/cert/start", s.requireAdmin(s.tunnelCertStart))
-	s.mux.HandleFunc("POST /nodes/{id}/cert/verify", s.requireAdmin(s.tunnelCertVerify))
-	s.mux.HandleFunc("POST /nodes/{id}/cert/cancel", s.requireAdmin(s.tunnelCertCancel))
-	s.mux.HandleFunc("POST /nodes/{id}/cert/upload", s.requireAdmin(s.tunnelCertUpload))
-	s.mux.HandleFunc("POST /nodes/{id}/cert/clear", s.requireAdmin(s.tunnelCertClear))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/cert/start", s.requireAdmin(s.tunnelCertStart))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/cert/verify", s.requireAdmin(s.tunnelCertVerify))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/cert/cancel", s.requireAdmin(s.tunnelCertCancel))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/cert/upload", s.requireAdmin(s.tunnelCertUpload))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/cert/clear", s.requireAdmin(s.tunnelCertClear))
 
 	// 节点协议：节点主动连控制台，不走会话认证
 	s.mux.HandleFunc("POST /api/node/register", s.handleNodeRegister)
@@ -224,9 +224,9 @@ func (s *Server) routes() {
 	// 节点安装：脚本与二进制都公开，令牌由调用方传参。
 	// 二进制就是控制台自己，保证版本一致。
 	s.mux.HandleFunc("GET /dl/{os}/{arch}", s.binaries.Handle)
-	s.mux.HandleFunc("POST /diagnostics/run", s.requireAdmin(s.runDiagnostics))
+	s.mux.HandleFunc("POST /admin/diagnostics/run", s.requireAdmin(s.runDiagnostics))
 	// 本机节点：启用面板自身的节点功能
-	s.mux.HandleFunc("POST /nodes/local", s.requireAdmin(s.nodeLocalSave))
+	s.mux.HandleFunc("POST /admin/nodes/local", s.requireAdmin(s.nodeLocalSave))
 	s.mux.HandleFunc("GET /install-panel.sh", s.installPanelScript)
 	s.mux.HandleFunc("GET /install-node.sh", s.installScript)
 	s.mux.HandleFunc("GET /install-agent.sh", s.installAgent)

@@ -73,7 +73,7 @@ func (s *Server) runDiagnostics(w http.ResponseWriter, r *http.Request) {
 
 	s.diagnostics(true, r)
 
-	http.Redirect(w, r, "/diagnostics", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/diagnostics", http.StatusSeeOther)
 }
 
 // splitChecks 把检查结果按「要不要处理」拆开，并排好顺序。

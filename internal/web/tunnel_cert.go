@@ -217,6 +217,6 @@ func (s *Server) tunnelCertClear(w http.ResponseWriter, r *http.Request) {
 
 // redirectNodes 回到节点页。证书操作都在那里。
 func redirectNodes(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/nodes", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/nodes", http.StatusSeeOther)
 }
 

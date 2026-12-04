@@ -38,10 +38,8 @@ func (s *Server) newPage(w http.ResponseWriter, r *http.Request, title, active s
 		"AssetVersion": s.assetVersion,
 	}
 
-	// /admin 开头的都是管理侧；节点页和自检虽然不在 /admin 下，
-	// 但只对管理员开放，也归管理侧
-	if strings.HasPrefix(r.URL.Path, "/admin") || r.URL.Path == "/nodes" ||
-		strings.HasPrefix(r.URL.Path, "/nodes/") || r.URL.Path == "/diagnostics" {
+	// 管理侧的页面全在 /admin 下，一个前缀就够判断
+	if strings.HasPrefix(r.URL.Path, "/admin") {
 		d["AdminView"] = "1"
 	}
 

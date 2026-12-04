@@ -5,7 +5,7 @@
       <h2 class="card-title">部署自检</h2>
       <p class="hint" style="margin:2px 0 0">{{.Summary}}</p>
     </div>
-    <form method="post" action="/diagnostics/run">
+    <form method="post" action="/admin/diagnostics/run">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <button class="btn primary sm" type="submit">重新检查</button>
     </form>

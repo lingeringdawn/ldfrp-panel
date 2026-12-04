@@ -20,7 +20,7 @@ func setDeployCommand(w http.ResponseWriter, command string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     deployTokenCookie,
 		Value:    base64.RawURLEncoding.EncodeToString([]byte(command)),
-		Path:     "/nodes",
+		Path:     "/admin/nodes",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   300,
@@ -38,7 +38,7 @@ func popDeployCommand(w http.ResponseWriter, r *http.Request) string {
 	http.SetCookie(w, &http.Cookie{
 		Name:     deployTokenCookie,
 		Value:    "",
-		Path:     "/nodes",
+		Path:     "/admin/nodes",
 		HttpOnly: true,
 		MaxAge:   -1,
 	})

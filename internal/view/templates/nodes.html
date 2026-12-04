@@ -26,7 +26,7 @@
       </p>
     </div>
     <div style="display:flex;gap:8px">
-      <form method="post" action="/nodes/local">
+      <form method="post" action="/admin/nodes/local">
         <input type="hidden" name="_csrf" value="{{.CSRF}}">
         <input type="hidden" name="enable" value="{{if .LocalEnabled}}0{{else}}1{{end}}">
         <button class="btn ghost sm" type="submit">{{if .LocalEnabled}}停用本机节点{{else}}启用本机节点{{end}}</button>
@@ -53,7 +53,7 @@
   </div>
 {{end}}
   <div id="add-node" hidden>
-    <form method="post" action="/nodes/token" class="form">
+    <form method="post" action="/admin/nodes/token" class="form">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
 
       <div class="row3">
@@ -166,12 +166,12 @@
                     onclick="document.getElementById('edit-{{.Node.ID}}').hidden = !document.getElementById('edit-{{.Node.ID}}').hidden">
               配置
             </button>
-            <form method="post" action="/nodes/{{.Node.ID}}/toggle" class="inline">
+            <form method="post" action="/admin/nodes/{{.Node.ID}}/toggle" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn ghost sm" type="submit">{{if .Node.Enabled}}停用{{else}}启用{{end}}</button>
             </form>
             {{if not .Node.IsLocal}}
-            <form method="post" action="/nodes/{{.Node.ID}}/delete" class="inline" data-confirm="确定删除这个节点？">
+            <form method="post" action="/admin/nodes/{{.Node.ID}}/delete" class="inline" data-confirm="确定删除这个节点？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn danger sm" type="submit">删除</button>
             </form>
@@ -180,7 +180,7 @@
         </tr>
         <tr id="edit-{{.Node.ID}}" hidden>
           <td colspan="6">
-            <form method="post" action="/nodes/{{.Node.ID}}/update" class="form">
+            <form method="post" action="/admin/nodes/{{.Node.ID}}/update" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <div class="row3">
                 <label class="field">
@@ -278,11 +278,11 @@
                 </tbody>
               </table>
               <div style="display:flex;gap:8px">
-                <form method="post" action="/nodes/{{.Node.ID}}/cert/verify" class="inline">
+                <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/verify" class="inline">
                   <input type="hidden" name="_csrf" value="{{$.CSRF}}">
                   <button class="btn primary sm" type="submit">开始验证</button>
                 </form>
-                <form method="post" action="/nodes/{{.Node.ID}}/cert/cancel" class="inline">
+                <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/cancel" class="inline">
                   <input type="hidden" name="_csrf" value="{{$.CSRF}}">
                   <button class="btn ghost sm" type="submit">取消</button>
                 </form>
@@ -295,7 +295,7 @@
                   <p class="hint" style="margin:0 0 8px">
                     签发 <code>*.{{$cert.Suffix}}</code>，由此节点上的隧道共用。有效期 90 天，到期后重新验证。
                   </p>
-                  <form method="post" action="/nodes/{{.Node.ID}}/cert/start" class="form">
+                  <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/start" class="form">
                     <input type="hidden" name="_csrf" value="{{$.CSRF}}">
                     <label class="field">
                       <span>邮箱<span class="opt">（可选）</span></span>
@@ -312,7 +312,7 @@
                   <p class="hint" style="margin:0 0 8px">
                     需覆盖 <code>*.{{$cert.Suffix}}</code> 或 <code>{{$cert.Suffix}}</code>，续期自行负责。
                   </p>
-                  <form method="post" action="/nodes/{{.Node.ID}}/cert/upload" class="form">
+                  <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/upload" class="form">
                     <input type="hidden" name="_csrf" value="{{$.CSRF}}">
                     <label class="field">
                       <span>证书链（PEM）</span>
@@ -328,7 +328,7 @@
               </details>
 
               {{if $cert.HasCert}}
-              <form method="post" action="/nodes/{{.Node.ID}}/cert/clear" class="inline" style="margin-top:8px"
+              <form method="post" action="/admin/nodes/{{.Node.ID}}/cert/clear" class="inline" style="margin-top:8px"
                     data-confirm="清除后此节点上的 HTTPS 隧道停止工作，确定吗？">
                 <input type="hidden" name="_csrf" value="{{$.CSRF}}">
                 <button class="btn ghost sm" type="submit">清除证书</button>

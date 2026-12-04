@@ -97,7 +97,7 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 		step := nextStep{
 			Title:  "添加一台节点",
 			Why:    "节点负责把访问请求转给隧道。没有它，用户建了隧道也连不通。",
-			Href:   "/nodes#add-node",
+			Href:   "/admin/nodes#add-node",
 			Action: "去节点页",
 		}
 
