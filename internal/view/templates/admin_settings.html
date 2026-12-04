@@ -46,14 +46,21 @@
 </p>
 
 {{if $pc.Pending}}
+{{if gt (len $pc.Pending.Records) 1}}
+<p class="hint" style="margin:10px 0 6px">
+  这张证书覆盖多个域名，需要添加 <strong>{{len $pc.Pending.Records}}</strong> 条 TXT 记录。
+</p>
+{{end}}
 <table class="kv" style="margin:10px 0">
   <tbody>
     <tr><td style="padding:2px 12px 2px 0">类型</td><td><code>TXT</code></td></tr>
+    {{range $pc.Pending.Records}}
     <tr><td style="padding:2px 12px 2px 0">名称</td>
-        <td><code>{{$pc.Pending.RecordName}}</code><br>
-        <span class="hint">只填前缀时用 <code>{{$pc.Pending.RecordShort}}</code></span></td></tr>
+        <td><code>{{.Name}}</code><br>
+        <span class="hint">只填前缀时用 <code>{{.Short}}</code></span></td></tr>
     <tr><td style="padding:2px 12px 2px 0">值</td>
-        <td><code style="word-break:break-all">{{$pc.Pending.Value}}</code></td></tr>
+        <td><code style="word-break:break-all">{{.Value}}</code></td></tr>
+    {{end}}
   </tbody>
 </table>
 <div style="display:flex;gap:8px">

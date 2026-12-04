@@ -22,6 +22,9 @@ type Config struct {
 	// 正常部署下用户通过 HTTPAddr / HTTPSAddr 访问；
 	// 这两个端口被占用时，仍然可以从这里进控制台改配置。
 	Listen string
+	// HTTPListen 是面板的明文监听地址。配了域名时用它接 80 端口：
+	// 证书校验、HTTP 隧道、以及到 HTTPS 的跳转都走这里。
+	HTTPListen string
 
 	// HTTPAddr 是统一 HTTP 入口，默认 :80。
 	//
@@ -220,7 +223,8 @@ func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("ldfrpd", flag.ContinueOnError)
 
 	var (
-		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ":8443"), "控制台后备监听地址")
+		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ":8443"), "控制台监听地址")
+	httpListen = fs.String("http-listen", envOr("LDFRP_HTTP_LISTEN", ""), "明文监听地址，配了域名时用它接 80 端口")
 		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
 		// 域名、ACME 邮箱、隧道后缀、下载源写在配置文件里，由首次启动的
 		// 交互引导填写。命令行只保留启动必需的参数。
@@ -267,8 +271,9 @@ func Load(args []string) (*Config, error) {
 	}
 
 	cfg := &Config{
-		Listen:    strings.TrimSpace(*listen),
-		DataDir:   strings.TrimSpace(*dataDir),
+		Listen:     strings.TrimSpace(*listen),
+		HTTPListen: strings.TrimSpace(*httpListen),
+		DataDir:    strings.TrimSpace(*dataDir),
 		Insecure:  *insecure,
 		Demo:      *demo,
 

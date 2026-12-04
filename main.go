@@ -158,8 +158,12 @@ func run() error {
 		logger.Info("已创建初始管理员", "user", orNone(cfg.AdminUser))
 	}
 
+	// 面板签证书时要判断域名归不归自己管：面板域名，加上各节点的隧道后缀
+	srv.SetHostSuffixes(func() []string { return srv.TunnelSuffixes(ctx) })
+
 	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/
 	srv.SetPanelCerts(web.NewPanelCerts(cfg.PanelCertDir(), cfg.Domain, cfg.ACMEEmail, cfg.ACMEURL()))
+	srv.SetPanelCertExtraNames(func() []string { return srv.TunnelSuffixes(ctx) })
 
 	// ---- 证书 ----
 	//
@@ -201,6 +205,11 @@ func run() error {
 
 	// 下一步该干什么，这里说清楚。启动日志是部署者一定会看到的地方，
 	// 让他自己去猜「然后呢」不合适。
+	// 配了域名就默认再接一个 80：证书校验、HTTP 隧道、跳转都要用它。
+	if cfg.Domain != "" && cfg.HTTPListen == "" {
+		cfg.HTTPListen = ":80"
+	}
+
 	if cfg.Domain != "" {
 		logger.Info("控制台地址", "https", "https://"+cfg.Domain+portSuffix(cfg.Listen), "http", "http://"+cfg.Domain+portSuffix(cfg.Listen))
 	} else {

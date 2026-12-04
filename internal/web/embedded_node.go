@@ -123,7 +123,16 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 		rt.SetACMEHandler(s.acmeHTTP)
 	}
 
-	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {
+	spec := specOf(n, n.ConfigVersion)
+
+	// 面板配了域名时它自己占着 80 / 443 做统一入口，本机节点再监听
+	// 这两个端口只会抢不到。它的 vhost 端口照旧，隧道流量由面板转过来。
+	if s.cfg != nil && s.cfg.Domain != "" {
+		spec.EntryHTTPPort = 0
+		spec.EntryHTTPSPort = 0
+	}
+
+	if err := rt.Apply(ctx, spec, cert, log); err != nil {
 		rt.Stop()
 
 		return err
@@ -185,7 +194,16 @@ func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
 		log.Warn("本机节点取证书失败", "err", err)
 	}
 
-	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {
+	spec := specOf(n, n.ConfigVersion)
+
+	// 面板配了域名时它自己占着 80 / 443 做统一入口，本机节点再监听
+	// 这两个端口只会抢不到。它的 vhost 端口照旧，隧道流量由面板转过来。
+	if s.cfg != nil && s.cfg.Domain != "" {
+		spec.EntryHTTPPort = 0
+		spec.EntryHTTPSPort = 0
+	}
+
+	if err := rt.Apply(ctx, spec, cert, log); err != nil {
 		log.Warn("本机节点应用配置失败", "err", err)
 
 		return

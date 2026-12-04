@@ -15,8 +15,9 @@ import (
 // 而且 frp 本来就用 TOML，运维不用记两套格式。
 type File struct {
 	// 基础
-	Listen  string `toml:"listen"`
-	DataDir string `toml:"data_dir"`
+	Listen     string `toml:"listen"`
+	HTTPListen string `toml:"http_listen"`
+	DataDir    string `toml:"data_dir"`
 
 	// 域名与证书
 	Domain        string `toml:"domain"`
@@ -97,6 +98,10 @@ func WriteFile(path string, f *File) error {
 func applyFile(cfg *Config, f *File, flags map[string]bool) {
 	if !flags["listen"] && f.Listen != "" {
 		cfg.Listen = f.Listen
+	}
+
+	if !flags["http-listen"] && f.HTTPListen != "" {
+		cfg.HTTPListen = f.HTTPListen
 	}
 
 	if !flags["data"] && f.DataDir != "" {

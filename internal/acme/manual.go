@@ -50,12 +50,35 @@ type PendingTXT struct {
 	RecordShort string
 	// Value 是 TXT 记录的值
 	Value string
+	// Records 是这次需要添加的全部 TXT 记录，按记录名分组。
+	// 多域名时不同名字可能落在不同的记录名下，只给一条会让用户加漏。
+	Records []TXTRecord
+
 	// Created 是本次申请的发起时间
 	Created time.Time
 
 	order     *acme.Order
 	authzURLs []string
-	challenges map[string]*acme.Challenge // authzURL → dns-01 challenge
+	challenges map[string]*pendingAuthz // authzURL → 域名与它的 dns-01 challenge
+}
+
+// TXTRecord 是一条要添加的 DNS 记录。
+type TXTRecord struct {
+	// Name 是完整的记录名
+	Name string
+	// Short 是多数 DNS 面板里该填的短名
+	Short string
+	// Value 是记录值
+	Value string
+}
+
+// pendingAuthz 把一条授权和它的域名放在一起。
+//
+// 每个名字的记录名不一样：*（泛域名）和不带通配符的那个虽然同在
+// _acme-challenge.<后缀> 下，但前缀不同的名字就落在别的记录名上了。
+type pendingAuthz struct {
+	name string
+	chal *acme.Challenge
 }
 
 // DNSIssuer 负责用 DNS-01 手动验证申请证书。
@@ -188,6 +211,33 @@ func (d *DNSIssuer) Start(ctx context.Context, suffix string) (*PendingTXT, erro
 		names = []string{suffix}
 	}
 
+	return d.startWithNames(ctx, names)
+}
+
+// StartNames 用给定的名字列表发起一次申请。
+//
+// 一张证书可以带多个名字：面板统一入口时，它既要管自己的域名，
+// 也要管各节点的隧道后缀。
+func (d *DNSIssuer) StartNames(ctx context.Context, names []string) (*PendingTXT, error) {
+	clean := make([]string, 0, len(names))
+
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if n != "" {
+			clean = append(clean, n)
+		}
+	}
+
+	if len(clean) == 0 {
+		return nil, errors.New("没有要申请的名字")
+	}
+
+	return d.startWithNames(ctx, clean)
+}
+
+// startWithNames 是 Start 和 StartNames 的共同实现。
+func (d *DNSIssuer) startWithNames(ctx context.Context, names []string) (*PendingTXT, error) {
+
 	if err := d.ensureAccount(ctx); err != nil {
 		return nil, fmt.Errorf("注册 ACME 账户失败：%w", err)
 	}
@@ -208,7 +258,7 @@ func (d *DNSIssuer) Start(ctx context.Context, suffix string) (*PendingTXT, erro
 		Created:    time.Now(),
 		order:      order,
 		authzURLs:  order.AuthzURLs,
-		challenges: make(map[string]*acme.Challenge),
+		challenges: make(map[string]*pendingAuthz),
 	}
 
 	// 每个待验证的名字各有一条 challenge，TXT 记录名相同、值不同
@@ -234,16 +284,37 @@ func (d *DNSIssuer) Start(ctx context.Context, suffix string) (*PendingTXT, erro
 			return nil, fmt.Errorf("%s 没有可用的 DNS 验证方式", authz.Identifier.Value)
 		}
 
-		p.challenges[url] = chal
+		p.challenges[url] = &pendingAuthz{name: authz.Identifier.Value, chal: chal}
 		values = append(values, d.txtValue(chal.Token))
 	}
 
-	// 记录名固定是 _acme-challenge.<后缀>
-	p.RecordName = "_acme-challenge." + suffix
-	// 多数 DNS 面板只让填前缀部分，这里也备好
+	// 记录名是 _acme-challenge.<去掉了通配符的名字>。
+	// 多个名字可能落在不同的记录名下，按记录名分组列出来。
+	base := strings.TrimPrefix(strings.TrimPrefix(names[0], "*."), ".")
+	p.RecordName = "_acme-challenge." + base
 	p.RecordShort = "_acme-challenge"
-	// 多条值时逐条列出，让部署者知道要全部加上
 	p.Value = strings.Join(values, "\n")
+
+	grouped := make(map[string][]string)
+	recordOrder := make([]string, 0, len(p.challenges))
+
+	for _, pa := range p.challenges {
+		record := "_acme-challenge." + strings.TrimPrefix(strings.TrimPrefix(pa.name, "*."), ".")
+
+		if _, seen := grouped[record]; !seen {
+			recordOrder = append(recordOrder, record)
+		}
+
+		grouped[record] = append(grouped[record], d.txtValue(pa.chal.Token))
+	}
+
+	for _, record := range recordOrder {
+		p.Records = append(p.Records, TXTRecord{
+			Name:  record,
+			Short: "_acme-challenge",
+			Value: strings.Join(grouped[record], "\n"),
+		})
+	}
 
 	d.mu.Lock()
 	d.pending = p
@@ -306,15 +377,16 @@ func (d *DNSIssuer) Finish(ctx context.Context) (*tls.Certificate, error) {
 		return nil, errors.New("没有待验证的申请")
 	}
 
-	// 逐条等待记录生效
-	for url, chal := range p.challenges {
-		want := d.txtValue(chal.Token)
+	// 逐条等待记录生效。每条用自己的记录名——不同名字的 TXT 记在
+	// 不同位置，全用第一条的记录名会一直等不到。
+	for url, pa := range p.challenges {
+		record := "_acme-challenge." + strings.TrimPrefix(strings.TrimPrefix(pa.name, "*."), ".")
 
-		if err := waitForTXT(ctx, p.RecordName, want); err != nil {
+		if err := waitForTXT(ctx, record, d.txtValue(pa.chal.Token)); err != nil {
 			return nil, err
 		}
 
-		if _, err := d.client.Accept(ctx, chal); err != nil {
+		if _, err := d.client.Accept(ctx, pa.chal); err != nil {
 			return nil, fmt.Errorf("提交验证失败：%w", err)
 		}
 

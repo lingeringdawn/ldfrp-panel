@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,9 @@ type panelCerts struct {
 	caURL   string
 	issuer  *acme.DNSIssuer
 	pending *acme.PendingTXT
+
+	// extraNames 返回额外要写进证书的域名（各节点的隧道后缀）
+	extraNames func() []string
 }
 
 // NewPanelCerts 创建面板证书管理器。
@@ -137,7 +141,22 @@ func (p *panelCerts) Start(ctx context.Context) (*acme.PendingTXT, error) {
 		p.issuer = issuer
 	}
 
-	txt, err := p.issuer.Start(ctx, p.domain)
+	names := []string{p.domain}
+
+	// 面板统一入口，隧道流量的 TLS 也在这里终止，所以隧道域名要
+	// 一起写进这张证书——分两张就得按 SNI 挑证书，多一层复杂度。
+	if p.extraNames != nil {
+		for _, suffix := range p.extraNames() {
+			suffix = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(suffix), "*."), ".")
+			if suffix == "" || suffix == p.domain {
+				continue
+			}
+
+			names = append(names, "*."+suffix, suffix)
+		}
+	}
+
+	txt, err := p.issuer.StartNames(ctx, names)
 	if err != nil {
 		return nil, err
 	}

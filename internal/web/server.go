@@ -69,6 +69,9 @@ type Server struct {
 
 	// panelCerts 管面板自己那张证书
 	panelCerts *panelCerts
+
+	// hostSuffixes 返回当前的隧道域名后缀，用于判断某个域名归不归这里签
+	hostSuffixes func() []string
 	log      *slog.Logger
 
 	mux *http.ServeMux
