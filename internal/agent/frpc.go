@@ -64,6 +64,17 @@ func (r *runner) apply(ctx context.Context, spec *Spec, frpUser string, log *slo
 
 	cfg := buildClientConfig(spec, frpUser)
 
+	// 限速在哪一端执行由 mode 决定，两个条件互斥：写 server 就只有服务端
+	// 限速。这里把最终值打出来，便于确认没有被 frp 的默认值改掉。
+	for _, pc := range cfg.Proxies {
+		b := pc.GetBaseConfig()
+		if b.Transport.BandwidthLimit.Bytes() > 0 {
+			log.Info("隧道限速", "proxy", b.Name,
+				"limit", b.Transport.BandwidthLimit.String(),
+				"mode", b.Transport.BandwidthLimitMode)
+		}
+	}
+
 	go func() {
 		if err := runFrpc(runCtx, cfg, log); err != nil && runCtx.Err() == nil {
 			log.Error("frpc 已停止", "err", err)
