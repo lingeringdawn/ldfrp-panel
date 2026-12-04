@@ -64,6 +64,28 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 	d["UserPending"] = pending
 	d["TrafficIn"] = today.BytesIn
 	d["TrafficOut"] = today.BytesOut
+	// 概览只给必要的几列，隧道数单独算一遍
+	rows := make([]map[string]any, 0, len(nodes))
+
+	for _, n := range nodes {
+		count, _ := s.tunnels.CountByNode(ctx, n.ID)
+
+		rows = append(rows, map[string]any{
+			"Name":      n.Name,
+			"IsLocal":   n.IsLocal,
+			"Address":   n.Address(),
+			"Online":    n.Online(),
+			"Enabled":   n.Enabled,
+			"Synced":    n.Synced(),
+			"Heartbeat": humanAgo(n.HeartbeatAt),
+			"Tunnels":   count,
+			"BindPort":  n.BindPort,
+			"EntryHTTP": n.EntryHTTPPort,
+			"EntryHTTPS": n.EntryHTTPSPort,
+		})
+	}
+
+	d["NodeRows"] = rows
 	d["Nodes"] = nodes
 
 	// 还没做完的事：节点是管理侧唯一的硬性前置

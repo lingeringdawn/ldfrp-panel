@@ -45,22 +45,52 @@
     <a class="btn sm" href="/nodes">管理节点</a>
   </div>
 
-  {{if .Nodes}}
+  {{if .NodeRows}}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>名称</th><th>地址</th><th>状态</th><th>端口</th></tr></thead>
-      <tbody>
-        {{range .Nodes}}
+      <thead>
         <tr>
-          <td>{{.Name}}{{if .IsLocal}} <span class="pill">本机</span>{{end}}</td>
+          <th>名称</th>
+          <th>地址</th>
+          <th>状态</th>
+          <th>隧道</th>
+          <th>端口</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .NodeRows}}
+        <tr>
+          <td>
+            {{.Name}}
+            {{if .IsLocal}}<span class="pill" style="font-size:11px">内置</span>{{end}}
+            {{if not .Enabled}}<span class="pill off" style="font-size:11px">已停用</span>{{end}}
+          </td>
           <td class="mono">{{.Address}}</td>
-          <td>{{if .Online}}<span class="pill ok">在线</span>{{else}}<span class="pill off">离线</span>{{end}}</td>
-          <td class="hint">接入 {{.BindPort}}<br>入口 {{if gt .EntryHTTPPort 0}}{{.EntryHTTPPort}}{{else}}—{{end}} / {{if gt .EntryHTTPSPort 0}}{{.EntryHTTPSPort}}{{else}}—{{end}}</td>
+          <td>
+            {{if .Enabled}}
+              {{if .Online}}
+              <span class="pill ok">在线</span>
+              <span class="hint" style="font-size:11.5px">{{.Heartbeat}}</span>
+              {{else}}
+              <span class="pill off">离线</span>
+              {{end}}
+              {{if not .Synced}}<span class="pill warn" style="font-size:11px">待应用</span>{{end}}
+            {{else}}
+              <span class="hint">—</span>
+            {{end}}
+          </td>
+          <td>{{.Tunnels}}</td>
+          <td class="hint mono" style="font-size:12px">
+            {{.BindPort}} · {{if gt .EntryHTTP 0}}{{.EntryHTTP}}{{else}}—{{end}}/{{if gt .EntryHTTPS 0}}{{.EntryHTTPS}}{{else}}—{{end}}
+          </td>
         </tr>
         {{end}}
       </tbody>
     </table>
   </div>
+  <p class="hint" style="margin:8px 0 0">
+    端口依次是客户端接入 · HTTP 入口 / HTTPS 入口。
+  </p>
   {{else}}
   <p class="empty">还没有节点。点「管理节点」生成部署命令，或者启用本机节点。</p>
   {{end}}
