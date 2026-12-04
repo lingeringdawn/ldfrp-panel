@@ -71,9 +71,10 @@ func (s *Server) Start(ctx context.Context) error {
 				"domain", s.cfg.Domain,
 			}
 
-			// 随机端口时这行日志就是唯一的入口说明，直接给可访问的地址
+			// 直接把可访问的地址写出来：随机端口时这是唯一的入口说明，
+			// 降级成明文时也要让人看明白该用 http 还是 https。
 			if host := s.cfg.Domain; host != "" {
-				attrs = append(attrs, "打开", scheme+"://"+host)
+				attrs = append(attrs, "打开", scheme+"://"+host+addrPortSuffix(ln.Addr().String(), scheme))
 			} else if port := addrPort(ln.Addr().String()); port != "" {
 				attrs = append(attrs, "打开", scheme+"://<这台机器的地址>:"+port)
 			}
@@ -297,4 +298,17 @@ func addrPort(addr string) string {
 	}
 
 	return addr[i+1:]
+}
+// addrPortSuffix 返回该显示在地址里的端口后缀，标准端口省掉。
+func addrPortSuffix(addr, scheme string) string {
+	port := addrPort(addr)
+	if port == "" {
+		return ""
+	}
+
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		return ""
+	}
+
+	return ":" + port
 }

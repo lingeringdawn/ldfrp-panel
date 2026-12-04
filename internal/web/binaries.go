@@ -175,7 +175,16 @@ func (b *binaryStore) fetch(ctx context.Context, goos, arch, path string) (strin
 		return path, nil
 	}
 
-	return "", fmt.Errorf("所有来源都失败（%s）", strings.Join(errs, "；"))
+	// 版本对不上是最常见的失败原因：面板跑的是开发版或刚打完还没发布，
+	// 发布页上根本没有对应文件，但错误长得很像「网络不通」。
+	joined := strings.Join(errs, "；")
+
+	if strings.Contains(joined, "404") {
+		return "", fmt.Errorf("发布页上取不到这个版本的文件——面板跑的版本可能还没发布。"+
+			"换成已发布的版本，或者等对应的 release 上线后再试（%s）", joined)
+	}
+
+	return "", fmt.Errorf("所有来源都失败（%s）", joined)
 }
 
 // download 拉一个来源到 path。

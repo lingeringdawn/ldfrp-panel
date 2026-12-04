@@ -161,6 +161,15 @@ func run() error {
 	// 面板签证书时要判断域名归不归自己管：面板域名，加上各节点的隧道后缀
 	srv.SetHostSuffixes(func() []string { return srv.TunnelSuffixes(ctx) })
 
+	// 有域名时再补一个 80：让 http://域名 也能访问隧道、也能跳转到 HTTPS。
+	// 没域名时不加——那个 listen 本身就是 HTTP。
+	//
+	// 这一行要在启动本机节点之前：节点上报「入口实际能提供什么」时
+	// 会读这个值，读不到就记成 0，HTTP 隧道会被判成不支持。
+	if cfg.Domain != "" && cfg.HTTPListen == "" {
+		cfg.HTTPListen = ":80"
+	}
+
 	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/
 	srv.SetPanelCerts(web.NewPanelCerts(cfg.PanelCertDir(), cfg.Domain, cfg.ACMEEmail, cfg.ACMEURL()))
 	srv.SetPanelCertExtraNames(func() []string { return srv.TunnelSuffixes(ctx) })
@@ -213,16 +222,19 @@ func run() error {
 		}
 	}
 
-	// 有域名时再补一个 80：让 http://域名 也能访问隧道、也能跳转到 HTTPS。
-	// 没域名时不加——那个 listen 本身就是 HTTP。
-	if cfg.Domain != "" && cfg.HTTPListen == "" {
-		cfg.HTTPListen = ":80"
-	}
 
+	// 地址提示要和实际能力一致：没有证书时只说 http，不然人会照着
+	// https 去开，然后卡在握手失败上。
 	if cfg.Domain != "" {
-		logger.Info("控制台地址", "https", "https://"+cfg.Domain+portSuffix(cfg.Listen), "http", "http://"+cfg.Domain+portSuffix(cfg.Listen))
+		if certCfg != nil {
+			logger.Info("控制台地址", "打开", "https://"+cfg.Domain+portSuffix(cfg.Listen))
+		} else {
+			logger.Info("控制台地址",
+				"打开", "http://"+cfg.Domain+portSuffix(cfg.Listen),
+				"说明", "证书还没配置，现在只能用 http；到「设置」页申请后重启即可切到 https")
+		}
 	} else {
-		logger.Info("控制台地址", "http", "http://<这台机器的地址>"+portSuffix(cfg.Listen))
+		logger.Info("控制台地址", "打开", "http://<这台机器的地址>"+portSuffix(cfg.Listen))
 	}
 
 	if initialPass != "" {
