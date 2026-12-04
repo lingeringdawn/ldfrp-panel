@@ -210,14 +210,14 @@
               </div>
               <div class="row2">
                 <label class="field">
-                  <span>这台节点允许的隧道类型</span>
-                  <input name="allowed_types" value="{{.Node.AllowedTypes}}" placeholder="tcp,udp,http,https" maxlength="64">
-                  <em class="hint">逗号分隔，留空表示全部允许</em>
-                </label>
-                <label class="field">
                   <span>自动生成子域名的长度</span>
                   <input name="subdomain_length" type="number" min="4" max="32" value="{{if .Node.SubdomainLength}}{{.Node.SubdomainLength}}{{end}}" placeholder="6">
                   <em class="hint">留空用默认值 6</em>
+                </label>
+                <label class="field">
+                  <span>可建的隧道类型</span>
+                  <input value="{{.Types}}" readonly>
+                  <em class="hint">按端口自动判断：有端口段就能建 TCP / UDP，填了对外端口就能建 HTTP / HTTPS</em>
                 </label>
               </div>
               <div class="row3">

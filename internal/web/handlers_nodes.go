@@ -159,9 +159,6 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		n.DomainSuffix = store.NormalizeDomain(r.PostFormValue("domain_suffix"))
 	}
 
-	if v := strings.TrimSpace(r.PostFormValue("allowed_types")); v != "" {
-		n.AllowedTypes = v
-	}
 
 	if _, ok := r.PostForm["subdomain_length"]; ok {
 		n.SubdomainLength = atoiOr(r.PostFormValue("subdomain_length"), n.SubdomainLength)

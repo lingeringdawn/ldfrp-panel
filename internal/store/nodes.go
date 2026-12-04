@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"fmt"
 	"time"
 )
@@ -42,9 +43,6 @@ type Node struct {
 	EntryHTTPPort  int
 	EntryHTTPSPort int
 
-	// AllowedTypes 是这台节点允许的隧道类型，逗号分隔。
-	// 空表示用默认（tcp,udp,http,https）。
-	AllowedTypes string
 
 	// SubdomainLength 是自动生成子域名时用的长度。0 表示用默认值。
 	SubdomainLength int
@@ -115,7 +113,8 @@ func (n *Node) Address() string {
 func (n *Node) Supports(typ string) bool {
 	switch typ {
 	case TypeTCP, TypeUDP:
-		return true
+		// 端口段为空时没有可分配的端口，建不了
+		return n.HasTunnelPorts()
 	case TypeHTTP:
 		return n.VhostHTTPPort > 0
 	case TypeHTTPS:
@@ -125,9 +124,18 @@ func (n *Node) Supports(typ string) bool {
 	return false
 }
 
+// HasTunnelPorts 判断这台节点有没有可用的 TCP / UDP 端口段。
+func (n *Node) HasTunnelPorts() bool {
+	return strings.TrimSpace(n.AllowPorts) != ""
+}
+
 // Types 返回该节点支持的全部类型。
 func (n *Node) Types() []string {
-	out := []string{TypeTCP, TypeUDP}
+	var out []string
+
+	if n.HasTunnelPorts() {
+		out = append(out, TypeTCP, TypeUDP)
+	}
 
 	if n.VhostHTTPPort > 0 {
 		out = append(out, TypeHTTP)
@@ -153,7 +161,7 @@ const nodeColumns = `id, name, ip, bind_port, vhost_http_port, vhost_https_port,
 	public_http_port, public_https_port, created_at,
 	hostname, public_ip, node_ver, heartbeat_at, frps_running,
 	config_version, applied_version, entry_http_port, entry_https_port,
-	domain_suffix, allowed_types, subdomain_length`
+	domain_suffix, subdomain_length`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var (
@@ -170,7 +178,7 @@ func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 		&n.PublicHTTPPort, &n.PublicHTTPSPort, &n.CreatedAt,
 		&n.Hostname, &n.PublicIP, &n.NodeVersion, &n.HeartbeatAt, &frpsRunning,
 		&n.ConfigVersion, &n.AppliedVersion, &n.EntryHTTPPort, &n.EntryHTTPSPort,
-		&n.DomainSuffix, &n.AllowedTypes, &n.SubdomainLength,
+		&n.DomainSuffix, &n.SubdomainLength,
 	)
 	if err != nil {
 		return nil, err
@@ -274,7 +282,7 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 			public_http_port = ?, public_https_port = ?,
 			public_ip = ?,
 			entry_http_port = ?, entry_https_port = ?,
-			domain_suffix = ?, allowed_types = ?, subdomain_length = ?,
+			domain_suffix = ?, subdomain_length = ?,
 			config_version = config_version + 1
 		WHERE id = ?
 	`,
@@ -282,7 +290,7 @@ func (r *Nodes) Update(ctx context.Context, n *Node) error {
 		n.AllowPorts, n.FrpToken, n.MaxLevel, boolInt(n.Enabled),
 		n.PublicHTTPPort, n.PublicHTTPSPort, n.PublicIP,
 		entryOrDefault(n.EntryHTTPPort, 80), entryOrDefault(n.EntryHTTPSPort, 443),
-		NormalizeDomain(n.DomainSuffix), n.AllowedTypes, n.SubdomainLength,
+		NormalizeDomain(n.DomainSuffix), n.SubdomainLength,
 		n.ID)
 
 	return err

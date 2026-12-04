@@ -226,11 +226,6 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.typeAllowed(node, typ) {
-		fail(fmt.Sprintf("该节点不允许建 %s 隧道", strings.ToUpper(typ)))
-
-		return
-	}
 
 	if s.groups.LevelOf(ctx, user.GroupName) > node.MaxLevel {
 		fail("你的用户组不能使用该节点")
@@ -599,22 +594,6 @@ func (s *Server) generateDomain(ctx context.Context, node *store.Node, suffix st
 	return "", errText("自动分配域名失败，请手动填写")
 }
 
-// typeAllowed 判断类型是否在这台节点允许的集合里。
-func (s *Server) typeAllowed(node *store.Node, typ string) bool {
-	raw := "tcp,udp,http,https"
-
-	if node != nil && strings.TrimSpace(node.AllowedTypes) != "" {
-		raw = node.AllowedTypes
-	}
-
-	for _, v := range strings.Split(raw, ",") {
-		if strings.TrimSpace(v) == typ {
-			return true
-		}
-	}
-
-	return false
-}
 
 // notifyLocalNode 让本机节点立即应用新配置。
 //
