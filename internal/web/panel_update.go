@@ -241,15 +241,57 @@ func applyUpdate(self, newFile string) error {
 		return fmt.Errorf("挪开旧程序失败：%w", err)
 	}
 
+	// 新文件是下载到临时目录的，可能是 0600；不补上执行位，
+	// 换过去之后服务管理器拉起会直接报 permission denied。
+	if err := os.Chmod(newFile, 0o755); err != nil {
+		_ = os.Rename(old, self)
+
+		return fmt.Errorf("设置执行权限失败：%w", err)
+	}
+
 	if err := os.Rename(newFile, self); err != nil {
 		_ = os.Rename(old, self)
 
-		return fmt.Errorf("放入新程序失败：%w", err)
+		// 跨文件系统时 rename 会失败。这里的应对是把新文件复制过去，
+		// 而不是报错了事——两边不在同一个分区是很常见的情况。
+		if copyErr := copyFile(newFile, self, 0o755); copyErr != nil {
+			return fmt.Errorf("放入新程序失败：%w", err)
+		}
 	}
 
 	_ = os.Remove(old)
 
 	return nil
+}
+
+// copyFile 把 src 复制到 dst 并设置权限。
+func copyFile(src, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+
+	defer in.Close()
+
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		_ = os.Remove(dst)
+
+		return err
+	}
+
+	if err := out.Sync(); err != nil {
+		out.Close()
+
+		return err
+	}
+
+	return out.Close()
 }
 
 // currentExecutable 返回正在运行的程序路径。
