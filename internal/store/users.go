@@ -210,6 +210,28 @@ func (r *Users) TouchLogin(ctx context.Context, id int64) error {
 }
 
 // Count 返回用户总数。
+// Delete 删除一个用户。
+//
+// 设备、隧道、会话都是 ON DELETE CASCADE，会跟着一起清掉；
+// 外键在连接串里已经打开，不依赖调用方手动收尾。
+func (r *Users) Delete(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+
+	return err
+}
+
+// CountAdmins 数一下还有几个管理员。
+//
+// 删用户前要看这个：把最后一个管理员删掉，就再也进不了后台了。
+func (r *Users) CountAdmins(ctx context.Context) (int, error) {
+	var n int
+
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM users WHERE group_name = ?`, "admin").Scan(&n)
+
+	return n, err
+}
+
 func (r *Users) Count(ctx context.Context) (int, error) {
 	var n int
 

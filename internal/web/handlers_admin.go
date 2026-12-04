@@ -67,6 +67,7 @@ func (s *Server) adminUsersPage(w http.ResponseWriter, r *http.Request) {
 	d := s.newPage(w, r, "用户", "admin-users")
 	d["Users"] = rows
 	d["GroupOptions"] = groupOpts
+	d["Me"] = userFrom(r)
 	d["Count"] = len(list)
 
 	s.render(w, r, http.StatusOK, "admin_users", d)
@@ -374,4 +375,76 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/admin/settings", http.StatusSeeOther)
+}
+
+// adminUserDelete 删除一个用户。
+//
+// 两道保护：不能删自己（会立刻失去后台），不能删掉最后一个管理员
+// （会再也进不来）。两条都是删完才发现就晚了的情况。
+func (s *Server) adminUserDelete(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	ctx := r.Context()
+
+	target, err := s.users.FindByID(ctx, id)
+	if err != nil || target == nil {
+		setFlash(w, flashErr, "找不到这个用户")
+		adminRedirect(w, r, "/admin/users")
+
+		return
+	}
+
+	if me := userFrom(r); me != nil && me.ID == id {
+		setFlash(w, flashErr, "不能删除当前登录的账号")
+		adminRedirect(w, r, "/admin/users")
+
+		return
+	}
+
+	if target.GroupName == "admin" {
+		n, err := s.users.CountAdmins(ctx)
+		if err != nil {
+			setFlash(w, flashErr, "删除失败："+err.Error())
+			adminRedirect(w, r, "/admin/users")
+
+			return
+		}
+
+		if n <= 1 {
+			setFlash(w, flashErr, "这是最后一个管理员，删掉就进不了后台了")
+			adminRedirect(w, r, "/admin/users")
+
+			return
+		}
+	}
+
+	if err := s.users.Delete(ctx, id); err != nil {
+		s.log.Error("删除用户失败", "user_id", id, "err", err)
+		setFlash(w, flashErr, "删除失败")
+
+		adminRedirect(w, r, "/admin/users")
+
+		return
+	}
+
+	s.log.Info("已删除用户", "user_id", id, "username", target.Username)
+	setFlash(w, flashOK, "已删除用户 "+target.Username)
+
+	adminRedirect(w, r, "/admin/users")
+}
+
+// adminRedirect 回到后台的一个页面。
+func adminRedirect(w http.ResponseWriter, r *http.Request, path string) {
+	http.Redirect(w, r, path, http.StatusSeeOther)
 }

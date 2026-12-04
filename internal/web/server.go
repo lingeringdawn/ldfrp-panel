@@ -192,6 +192,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin/users", s.requireAdmin(s.adminUsersPage))
 	s.mux.HandleFunc("POST /admin/users/{id}/update", s.requireAdmin(s.adminUserUpdate))
 	s.mux.HandleFunc("POST /admin/users/{id}/reset", s.requireAdmin(s.adminUserResetTraffic))
+	s.mux.HandleFunc("POST /admin/users/{id}/delete", s.requireAdmin(s.adminUserDelete))
 	s.mux.HandleFunc("GET /admin/groups", s.requireAdmin(s.adminGroupsPage))
 	s.mux.HandleFunc("POST /admin/groups", s.requireAdmin(s.adminGroupSave))
 	s.mux.HandleFunc("POST /admin/groups/{name}/delete", s.requireAdmin(s.adminGroupDelete))

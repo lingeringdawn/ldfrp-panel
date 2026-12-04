@@ -42,6 +42,13 @@
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button class="btn ghost sm" type="submit">重置流量</button>
             </form>
+            {{if ne .User.ID $.Me.ID}}
+            <form method="post" action="/admin/users/{{.User.ID}}/delete" class="inline"
+                  data-confirm="删除 {{.User.Username}}？该用户的隧道、设备和会话都会一并清掉，不能恢复。">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button class="btn danger sm" type="submit">删除</button>
+            </form>
+            {{end}}
           </td>
         </tr>
         <tr id="u-{{.User.ID}}" hidden>
@@ -49,11 +56,12 @@
             <form method="post" action="/admin/users/{{.User.ID}}/update" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <div class="row2">
+                {{$u := .User}}
                 <label class="field">
                   <span>用户组</span>
                   <select name="group">
                     {{range $.GroupOptions}}
-                    <option value="{{.Name}}" {{if eq .Name $.User.GroupName}}selected{{end}}>{{.DisplayName}}</option>
+                    <option value="{{.Name}}" {{if eq .Name $u.GroupName}}selected{{end}}>{{.DisplayName}}</option>
                     {{end}}
                   </select>
                   <em class="hint">切换后会套用该组的配额</em>
