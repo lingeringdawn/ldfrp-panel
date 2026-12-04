@@ -15,22 +15,7 @@
   </p>
 </section>
 
-<section class="card">
-  <div class="card-head">
-    <div>
-      <h2 class="card-title">本机节点</h2>
-      <p class="hint" style="margin:2px 0 0">
-        面板所在的这台机器本身就能当节点用，不需要另外安装。
-        {{if .LocalRunning}}端口和证书在下方的列表里配置。{{else}}启用后它会出现在下方的列表里，在那里配置端口和证书。{{end}}
-      </p>
-    </div>
-    <form method="post" action="/nodes/local">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <input type="hidden" name="enable" value="{{if .LocalEnabled}}0{{else}}1{{end}}">
-      <button class="btn {{if .LocalEnabled}}ghost{{else}}primary{{end}} sm" type="submit">{{if .LocalEnabled}}停用{{else}}启用{{end}}</button>
-    </form>
-  </div>
-</section>
+
 <section class="card">
   <div class="card-head">
     <div>
@@ -40,10 +25,23 @@
 {{end}}        · 节点主动连面板，不需要开放管理端口
       </p>
     </div>
-    <button class="btn primary sm" onclick="document.getElementById('add-node').hidden = !document.getElementById('add-node').hidden">
-      添加节点
-    </button>
+    <div style="display:flex;gap:8px">
+      <form method="post" action="/nodes/local">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <input type="hidden" name="enable" value="{{if .LocalEnabled}}0{{else}}1{{end}}">
+        <button class="btn ghost sm" type="submit">{{if .LocalEnabled}}停用本机节点{{else}}启用本机节点{{end}}</button>
+      </form>
+      <button class="btn primary sm" onclick="document.getElementById('add-node').hidden = !document.getElementById('add-node').hidden">
+        添加节点
+      </button>
+    </div>
   </div>
+
+  {{if not .LocalEnabled}}
+  <p class="hint" style="margin:0 0 12px">
+    面板所在的这台机器本身就能当节点用，不需要另外安装。点「启用本机节点」后它会出现在下方列表里，端口和证书也在那里配置。
+  </p>
+  {{end}}
 
   {{if .DeployCommand}}
   <div class="card" style="border-color:var(--ok);margin:0 0 16px">
@@ -128,7 +126,7 @@
     <table class="table">
       <thead>
         <tr>
-          <th>名称</th><th>地址</th><th>状态</th><th>端口</th><th>隧道</th><th></th>
+          <th>名称</th><th>地址</th><th>状态</th><th>端口</th><th>隧道 / 证书</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -152,11 +150,21 @@
               接入 {{.Node.BindPort}}<br>入口 {{if gt .Node.EntryHTTPPort 0}}{{.Node.EntryHTTPPort}}{{else}}—{{end}} / {{if gt .Node.EntryHTTPSPort 0}}{{.Node.EntryHTTPSPort}}{{else}}—{{end}}
             </span>
           </td>
-          <td>{{.Tunnels}}</td>
+          <td>
+            {{.Tunnels}}
+            {{$cert := .Cert}}
+            {{if $cert.Suffix}}
+              {{if $cert.HasCert}}
+              <br><span class="pill {{if $cert.Expired}}off{{else if $cert.Expiring}}warn{{else}}ok{{end}}" style="font-size:11px">证书 {{$cert.DaysLeft}} 天</span>
+              {{else}}
+              <br><span class="pill warn" style="font-size:11px">无证书</span>
+              {{end}}
+            {{end}}
+          </td>
           <td class="right">
             <button class="btn ghost sm" type="button"
                     onclick="document.getElementById('edit-{{.Node.ID}}').hidden = !document.getElementById('edit-{{.Node.ID}}').hidden">
-              编辑
+              配置
             </button>
             <form method="post" action="/nodes/{{.Node.ID}}/toggle" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
