@@ -71,6 +71,7 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 		count, _ := s.tunnels.CountByNode(ctx, n.ID)
 
 		rows = append(rows, map[string]any{
+			"Node":      n,
 			"Name":      n.Name,
 			"IsLocal":   n.IsLocal,
 			"Address":   n.Address(),
@@ -82,6 +83,7 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 			"BindPort":  n.BindPort,
 			"EntryHTTP": n.EntryHTTPPort,
 			"EntryHTTPS": n.EntryHTTPSPort,
+			"Cert":      s.nodeCertView(n),
 		})
 	}
 
