@@ -298,8 +298,21 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 
 	log.Info("已加载面板证书", "domain", cfg.Domain)
 
+	// 443 上装多张证书：面板自己那张，加上各节点的隧道证书。
+	// Go 握手时按 SNI 自动挑一张，所以面板证书不必把隧道域名也带上——
+	// 只想给面板签一个单域名证书的场景同样能用。
+	certs := []tls.Certificate{*cert}
+
+	for _, suffix := range srv.TunnelSuffixes(ctx) {
+		if extra := srv.TunnelCert(suffix); extra != nil {
+			certs = append(certs, *extra)
+		}
+	}
+
+	log.Info("已装载证书", "面板", 1, "隧道", len(certs)-1)
+
 	return &tls.Config{
-		Certificates: []tls.Certificate{*cert},
+		Certificates: certs,
 		MinVersion:   tls.VersionTLS12,
 	}, nil
 }

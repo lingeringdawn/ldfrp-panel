@@ -279,17 +279,15 @@ func (s *Server) httpsTunnelBackend(host string) string {
 		return ""
 	}
 
-	if s.tunnelLookup != nil && !s.tunnelLookup(host) {
+	// 只有 HTTPS 隧道才透传。HTTP 隧道由面板终止 TLS 后反代，
+	// 两者的 vhost 端口不同，混在一起会访问失败。
+	if !s.isHTTPSTunnel(host) {
 		return ""
 	}
 
 	return "127.0.0.1:" + strconv.Itoa(n.VhostHTTPSPort)
 }
 
-// SetTunnelLookup 注入「这个域名有没有对应的隧道」的判断。
-func (s *Server) SetTunnelLookup(fn func(host string) bool) {
-	s.tunnelLookup = fn
-}
 // addrPort 从监听地址里取出端口。
 func addrPort(addr string) string {
 	i := strings.LastIndex(addr, ":")

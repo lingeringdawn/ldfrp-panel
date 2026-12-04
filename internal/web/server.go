@@ -73,8 +73,7 @@ type Server struct {
 	// hostSuffixes 返回当前的隧道域名后缀，用于判断某个域名归不归这里签
 	hostSuffixes func() []string
 
-	// tunnelLookup 判断某个域名有没有对应的隧道（HTTPS 隧道透传前用）
-	tunnelLookup func(host string) bool
+
 	log      *slog.Logger
 
 	mux *http.ServeMux

@@ -1,12 +1,15 @@
 package web
 
 import (
+	"crypto/tls"
 	"context"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
 // 把隧道流量转给本机节点。
@@ -91,19 +94,31 @@ func (s *Server) TunnelSuffixes(ctx context.Context) []string {
 	return out
 }
 
-// tunnelHostExists 判断某个域名是不是某条隧道的访问地址。
+// isHTTPSTunnel 判断某个域名是不是一条 HTTPS 隧道的访问地址。
 //
-// 透传只对真正存在的隧道开放：否则任何域名都能借这个口子摸到节点的
-// 内部端口。
-func (s *Server) tunnelHostExists(ctx context.Context, host string) bool {
+// 必须区分类型：HTTP 隧道要走「终止 TLS 再反代到 vhost_http」，
+// 只有 HTTPS 隧道才是端到端透传。只看「域名有没有隧道」会把 HTTP
+// 隧道也送去透传，那边没有对应的监听，访问直接失败。
+func (s *Server) isHTTPSTunnel(host string) bool {
 	if s.tunnels == nil {
 		return false
 	}
 
-	t, err := s.tunnels.FindByHost(ctx, host)
+	t, err := s.tunnels.FindByHost(context.Background(), host)
 	if err != nil || t == nil {
 		return false
 	}
 
-	return true
+	return t.Type == store.TypeHTTPS
+}
+// TunnelCert 返回某台节点的隧道证书，没有时返回 nil。
+//
+// 443 上装了多张证书：面板自己那张，加上各节点的隧道证书，Go 会按
+// SNI 自动挑。这样面板证书可以只签面板域名，隧道域名走各自的证书。
+func (s *Server) TunnelCert(suffix string) *tls.Certificate {
+	if s.tunnelCerts == nil || suffix == "" {
+		return nil
+	}
+
+	return s.tunnelCerts.Cert(suffix)
 }
