@@ -206,9 +206,18 @@ echo "  数据目录  $DATA_DIR"
 echo "  日志      journalctl -u ldfrpd -f"
 echo ""
 
-# 首次启动会把随机密码打在日志里，这里带出来，省一次翻日志
+# 首次启动会把随机密码打在日志里，这里带出来，省一次翻日志。
+#
+# 只看本次服务启动之后的日志：这台机器上可能装过、重装过，
+# 按行数取会抓到上一次的密码，照着登是登不进去的。
 if [ -z "$ADMIN_PASSWORD" ] && [ -d /run/systemd/system ]; then
-    PASS=$(journalctl -u ldfrpd --no-pager -n 40 2>/dev/null | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
+    SINCE=$(systemctl show -p ExecMainStartTimestamp --value ldfrpd 2>/dev/null || true)
+
+    if [ -n "$SINCE" ]; then
+        PASS=$(journalctl -u ldfrpd --no-pager --since "$SINCE" 2>/dev/null | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
+    else
+        PASS=$(journalctl -u ldfrpd --no-pager -n 40 2>/dev/null | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
+    fi
     if [ -n "$PASS" ]; then
         echo "  管理员账号  $ADMIN_USER"
         echo "  初始密码    $PASS"
