@@ -207,8 +207,6 @@ func Load(args []string) (*Config, error) {
 
 	var (
 		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ":8443"), "控制台后备监听地址")
-		httpAddr  = fs.String("http", envOr("LDFRP_HTTP_ADDR", ":80"), "统一 HTTP 入口（空表示不监听）")
-		httpsAddr = fs.String("https", envOr("LDFRP_HTTPS_ADDR", ":443"), "统一 HTTPS 入口（空表示不监听）")
 		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
 		// 域名、ACME 邮箱、隧道后缀、下载源写在配置文件里，由首次启动的
 		// 交互引导填写。命令行只保留启动必需的参数。
@@ -256,8 +254,6 @@ func Load(args []string) (*Config, error) {
 
 	cfg := &Config{
 		Listen:    strings.TrimSpace(*listen),
-		HTTPAddr:  strings.TrimSpace(*httpAddr),
-		HTTPSAddr: strings.TrimSpace(*httpsAddr),
 		DataDir:   strings.TrimSpace(*dataDir),
 		Insecure:  *insecure,
 		Demo:      *demo,

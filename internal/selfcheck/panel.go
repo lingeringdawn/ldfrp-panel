@@ -34,8 +34,6 @@ type PanelConfig struct {
 	Insecure     bool
 	CAFile       string
 	CertMode     string
-	HTTPAddr     string
-	HTTPSAddr    string
 	PublicURL    string
 	TunnelDomain string
 
@@ -54,7 +52,7 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 	checkDataDir(r, o.Config)
 	checkCert(r, o.Config)
 	checkLocalPorts(r, o.Config)
-	checkTunnelDomain(r, o.Config)
+	checkTunnelDomain(ctx, r, o)
 	checkTunnelCert(ctx, r, o)
 	checkNodes(ctx, r, o)
 	// 端口探测放在节点检查之后：先让用户知道节点在不在线，
@@ -113,15 +111,16 @@ func checkCert(r *diag.Report, cfg PanelConfig) {
 	}
 
 	switch cfg.CertMode {
-	case "self":
-		r.Warn("cert", "访问时的安全提示",
-			"面板用的是自己生成的证书，浏览器第一次打开会提示「不安全」",
-			"这个证书不是权威机构签发的，浏览器默认不认识它",
-			diag.FixCert(cfg.CAFile)...)
-
 	case "acme":
 		r.OKCheck("cert", "访问时的安全提示",
 			fmt.Sprintf("已为 %s 自动申请受信任的证书，浏览器直接就是绿锁", orNone(cfg.Domain)))
+
+	case "http":
+		r.Warn("cert", "访问时的安全提示",
+			"面板只提供 HTTP，浏览器会把连接标记为不安全",
+			"没有配置面板域名，申请不到浏览器信任的证书",
+			"在配置文件的 domain 里填上域名并指向本机，再重启面板",
+			"或者在前面加一层反向代理，由它负责 TLS")
 
 	default:
 		r.OKCheck("cert", "访问时的安全提示", "已装好正式证书")
@@ -129,18 +128,35 @@ func checkCert(r *diag.Report, cfg PanelConfig) {
 }
 
 // checkTunnelDomain 检查隧道域名后缀。
-func checkTunnelDomain(r *diag.Report, cfg PanelConfig) {
-	if cfg.TunnelDomain == "" {
+func checkTunnelDomain(ctx context.Context, r *diag.Report, o PanelOptions) {
+	if o.Nodes == nil {
+		return
+	}
+
+	list, err := o.Nodes.List(ctx)
+	if err != nil || len(list) == 0 {
+		return
+	}
+
+	var configured []string
+
+	for _, n := range list {
+		if suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), "."); suffix != "" {
+			configured = append(configured, n.Name+" → *."+suffix)
+		}
+	}
+
+	if len(configured) == 0 {
 		r.Warn("tunnel-domain", "隧道域名",
-			"还没设置隧道用的域名",
-			"之后建 HTTP / HTTPS 隧道时得手动想一个域名，也没法配证书",
-			"在「设置」页填写，例如 frp.example.com",
-			"这个域名需要解析到节点的公网地址，否则访问无法到达")
+			"所有节点都还没设置域名后缀",
+			"HTTP / HTTPS 隧道需要一个域名才能访问",
+			"在「节点」页给需要用域名的节点填写后缀，例如 node1.example.com",
+			"该后缀的泛解析要指向那台节点，否则访问无法到达")
 
 		return
 	}
 
-	r.OKCheck("tunnel-domain", "隧道域名", cfg.TunnelDomain)
+	r.OKCheck("tunnel-domain", "隧道域名", strings.Join(configured, "；"))
 }
 
 // checkTunnelCert 逐节点检查隧道证书。

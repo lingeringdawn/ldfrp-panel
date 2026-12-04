@@ -30,14 +30,8 @@ func checkLocalPortConflict(r *diag.Report, cfg PanelConfig) {
 		panelPorts[p] = "面板控制台（--listen）"
 	}
 
-	// 面板的统一 HTTP / HTTPS 入口
-	if p := portOf(cfg.HTTPAddr); p > 0 {
-		panelPorts[p] = "面板的 HTTP 入口（--http）"
-	}
-
-	if p := portOf(cfg.HTTPSAddr); p > 0 {
-		panelPorts[p] = "面板的 HTTPS 入口（--https）"
-	}
+	// 面板只监听 --listen 一个地址：控制台、节点入口、隧道都由它之后的
+	// 组件分工，没有额外的 HTTP / HTTPS 入口。
 
 	nodePorts := map[int]string{}
 

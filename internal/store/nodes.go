@@ -72,6 +72,11 @@ func entryOrDefault(v, def int) int {
 
 // Online 判断节点是否在线。
 func (n *Node) Online() bool {
+	// 本机节点跑在面板进程里：进程活着它就在线，没有独立的心跳链路
+	if n.IsLocal {
+		return n.Enabled
+	}
+
 	if n.HeartbeatAt == nil {
 		return false
 	}

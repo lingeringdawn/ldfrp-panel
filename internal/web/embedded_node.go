@@ -122,6 +122,8 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 		return err
 	}
 
+	s.markLocalApplied(ctx, n)
+
 	s.local.rt = rt
 	s.local.node = n
 
@@ -178,7 +180,11 @@ func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
 
 	if err := rt.Apply(ctx, specOf(n, n.ConfigVersion), cert, log); err != nil {
 		log.Warn("本机节点应用配置失败", "err", err)
+
+		return
 	}
+
+	s.markLocalApplied(ctx, n)
 }
 
 // ensureLocalNode 保证数据库里有且只有一条本机节点记录，端口取自设置。
@@ -191,6 +197,17 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 	}
 
 	suffix := strings.TrimSpace(s.settings.Get("tunnel.domain_suffix"))
+
+	// 记下读到的原值，改完再比一次：没变就不写库。
+	//
+	// Update 会把配置版本加一，而每次启动都会走到这里。无条件写的话，
+	// 版本号一路涨，节点应用的是涨之前的那个号，自检就一直报
+	// 「还在用旧配置」。
+	var before store.Node
+
+	if n != nil {
+		before = *n
+	}
 
 	if n == nil {
 		n = &store.Node{
@@ -241,11 +258,34 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 		return n, nil
 	}
 
+	if sameLocalNode(&before, n) {
+		return n, nil
+	}
+
 	if err := s.nodes.Update(ctx, n); err != nil {
 		return nil, err
 	}
 
+	// Update 把版本加了一，重新读回来，后面应用配置时用的是最新号
+	if fresh, err := s.nodes.Find(ctx, n.ID); err == nil {
+		return fresh, nil
+	}
+
 	return n, nil
+}
+
+// sameLocalNode 判断本机节点的配置有没有实际变化。
+func sameLocalNode(a, b *store.Node) bool {
+	return a.IP == b.IP &&
+		a.PublicIP == b.PublicIP &&
+		a.BindPort == b.BindPort &&
+		a.VhostHTTPPort == b.VhostHTTPPort &&
+		a.VhostHTTPSPort == b.VhostHTTPSPort &&
+		a.EntryHTTPPort == b.EntryHTTPPort &&
+		a.EntryHTTPSPort == b.EntryHTTPSPort &&
+		a.AllowPorts == b.AllowPorts &&
+		a.FrpToken == b.FrpToken &&
+		a.DomainSuffix == b.DomainSuffix
 }
 
 // selfAddress 猜一个「对外地址」给本机节点用。
@@ -337,4 +377,19 @@ func (s *Server) panelHostForNode() string {
 	}
 
 	return store.NormalizeDomain(s.cfg.Domain)
+}
+// markLocalApplied 记录本机节点已经用上了当前配置。
+//
+// 独立节点靠心跳把「已生效的版本」报给面板，本机节点没有心跳这条链路，
+// 所以要自己写。不写的话自检会一直报「节点联系不上」和「还在用旧配置」
+// ——它就在这个进程里跑着。
+func (s *Server) markLocalApplied(ctx context.Context, n *store.Node) {
+	hbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	if err := s.nodes.TouchHeartbeat(hbCtx, n.ID, true, s.version, n.ConfigVersion); err != nil {
+		s.log.Warn("记录本机节点状态失败", "err", err)
+
+		return
+	}
 }

@@ -98,7 +98,7 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 	// 控制台自己的证书只有两种：ACME 自动签发，或者纯 HTTP。
 	mode := "http"
 
-	if s.cfg.Domain != "" && s.cfg.ACMEEmail != "" {
+	if s.cfg.Domain != "" {
 		mode = "acme"
 	}
 
@@ -116,8 +116,6 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 		Insecure:     s.cfg.Insecure,
 		CAFile:       caFile,
 		CertMode:     mode,
-		HTTPAddr:     s.cfg.HTTPAddr,
-		HTTPSAddr:    s.cfg.HTTPSAddr,
 		PublicURL:    s.publicURL(r),
 		TunnelDomain: s.settings.Get("tunnel.domain_suffix"),
 	}
