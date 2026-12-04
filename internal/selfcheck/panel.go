@@ -23,6 +23,10 @@ type PanelOptions struct {
 	// CertStatus 查询某个域名后缀的证书状态。
 	// 为 nil 时跳过证书检查（比如只跑部分检查的场合）。
 	CertStatus func(suffix string) (has bool, notAfter string, daysLeft int)
+
+	// PanelCertCovers 报告面板那张证书是否覆盖某个后缀。
+	// 面板统一入口时本机节点不需要单独签证书，判断时要把这个算进去。
+	PanelCertCovers func(suffix string) bool
 }
 
 // PanelConfig 是控制台自身的关键配置（避免让 selfcheck 依赖 config 包）。
@@ -184,6 +188,14 @@ func checkTunnelCert(ctx context.Context, r *diag.Report, o PanelOptions) {
 
 		id := "tunnel-cert-" + fmt.Sprint(n.ID)
 		title := "隧道证书（" + n.Name + "）"
+
+		// 面板统一入口时，这台节点的 HTTPS 由面板那张证书提供，
+		// 它自己不需要再签一份。
+		if !has && o.PanelCertCovers != nil && o.PanelCertCovers(suffix) {
+			r.OKCheck(id, title, "由面板证书覆盖 *."+suffix)
+
+			continue
+		}
 
 		switch {
 		case !has:

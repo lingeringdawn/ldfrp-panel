@@ -1,6 +1,7 @@
 package web
 
 import (
+	"sort"
 	"crypto/tls"
 	"context"
 	"net/http"
@@ -121,4 +122,34 @@ func (s *Server) TunnelCert(suffix string) *tls.Certificate {
 	}
 
 	return s.tunnelCerts.Cert(suffix)
+}
+// HostCertificate 按主机名找证书：先匹配隧道后缀，再回落到面板证书。
+//
+// 两套证书分开存放——面板那张只管面板域名，各节点的隧道证书管自己的
+// 后缀。用哪个由 SNI 决定，所以签名之后立刻可用，不需要重启。
+func (s *Server) HostCertificate(host string) *tls.Certificate {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "" {
+		return nil
+	}
+
+	suffixes := s.TunnelSuffixes(context.Background())
+
+	// 长的后缀优先：「a.b.example」要匹配 a.b.example 而不是 b.example
+	sort.Slice(suffixes, func(i, j int) bool { return len(suffixes[i]) > len(suffixes[j]) })
+
+	for _, suffix := range suffixes {
+		suffix = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(suffix, "*."), "."))
+		if suffix == "" {
+			continue
+		}
+
+		if host == suffix || strings.HasSuffix(host, "."+suffix) {
+			if c := s.TunnelCert(suffix); c != nil {
+				return c
+			}
+		}
+	}
+
+	return nil
 }

@@ -83,7 +83,7 @@
             <form method="post" action="/admin/groups" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <input type="hidden" name="name" value="{{.Group.Name}}">
-              <div class="row3">
+              <div class="row4">
                 <label class="field">
                   <span>隧道上限</span>
                   <input name="tunnel_limit" type="number" value="{{.Group.TunnelLimit}}">
@@ -93,18 +93,18 @@
                   <input name="device_limit" type="number" value="{{.Group.DeviceLimit}}">
                 </label>
                 <label class="field">
-                  <span>月流量 MB</span>
+                  <span>月流量 MB<span class="opt">（0 不限）</span></span>
                   <input name="traffic_limit_mb" type="number" value="{{.Group.TrafficLimitMB}}">
-                </label>
-              </div>
-              <div class="row3">
-                <label class="field">
-                  <span>等级</span>
-                  <input name="level" type="number" value="{{.Group.Level}}">
                 </label>
                 <label class="field">
                   <span>限速 Kbps<span class="opt">（0 不限）</span></span>
                   <input name="outbound_kbps" type="number" value="{{.Group.OutboundKbps}}">
+                </label>
+              </div>
+              <div class="row4">
+                <label class="field">
+                  <span>等级</span>
+                  <input name="level" type="number" value="{{.Group.Level}}">
                 </label>
               </div>
               <button class="btn primary" type="submit">保存</button>

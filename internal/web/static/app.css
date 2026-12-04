@@ -313,6 +313,7 @@ input:focus, select:focus, textarea:focus {
 /* 表单里的多列布局 */
 .row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
 .row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+.row4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; }
 .checks { display: flex; gap: 18px; flex-wrap: wrap; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .check input { width: auto; }
@@ -628,3 +629,44 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
 .confirm-actions .btn {
   min-width: 76px;
 }
+
+/* 设置页与证书区块 */
+.section-label {
+  margin: 18px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--muted, #6b7280);
+  text-transform: uppercase;
+}
+
+.section-label:first-of-type { margin-top: 4px; }
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.cert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line, #e5e7eb);
+}
+
+.cert-domain {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.cert-dns { margin: 14px 0 0; }
+.cert-dns td:first-child { width: 64px; color: var(--muted, #6b7280); }
+.cert-dns code.wrap { word-break: break-all; }

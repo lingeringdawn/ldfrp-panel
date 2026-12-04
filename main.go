@@ -172,7 +172,8 @@ func run() error {
 
 	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/
 	srv.SetPanelCerts(web.NewPanelCerts(cfg.PanelCertDir(), cfg.Domain, cfg.ACMEEmail, cfg.ACMEURL()))
-	srv.SetPanelCertExtraNames(func() []string { return srv.TunnelSuffixes(ctx) })
+	// 面板证书只管面板域名。隧道域名用节点自己的证书，两者分开：
+	// 换面板域名不必重签隧道证书，反之亦然。443 会按 SNI 自动挑。
 
 	// ---- 证书 ----
 	//
@@ -307,22 +308,30 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 
 	log.Info("已加载面板证书", "domain", cfg.Domain)
 
-	// 443 上装多张证书：面板自己那张，加上各节点的隧道证书。
-	// Go 握手时按 SNI 自动挑一张，所以面板证书不必把隧道域名也带上——
-	// 只想给面板签一个单域名证书的场景同样能用。
-	certs := []tls.Certificate{*cert}
-
-	for _, suffix := range srv.TunnelSuffixes(ctx) {
-		if extra := srv.TunnelCert(suffix); extra != nil {
-			certs = append(certs, *extra)
-		}
-	}
-
-	log.Info("已装载证书", "面板", 1, "隧道", len(certs)-1)
+	// 443 上的证书按 SNI 现取，不在这里一次性塞死。
+	//
+	// 面板证书和隧道证书是分开的两套：前者只管面板域名，后者管各节点的
+	// 隧道后缀。任何一边签了新的，握手时就能用上，不必重启。
+	panelCert := *cert
 
 	return &tls.Config{
-		Certificates: certs,
-		MinVersion:   tls.VersionTLS12,
+		MinVersion: tls.VersionTLS12,
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			host := strings.ToLower(strings.TrimSuffix(hello.ServerName, "."))
+
+			// 面板自己：直接用刚读到的那张
+			if host == "" || host == strings.ToLower(cfg.Domain) {
+				return &panelCert, nil
+			}
+
+			// 隧道域名：找对应节点的证书
+			if c := srv.HostCertificate(host); c != nil {
+				return c, nil
+			}
+
+			// 兜底给面板证书：SNI 不认识时至少能握手，不至于直接失败
+			return &panelCert, nil
+		},
 	}, nil
 }
 
