@@ -81,7 +81,7 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 
 	// 部署时用 --name 指定的名字优先，其次是生成命令时定的那个，
 	// 都没有就按编号给一个。
-	if v := strings.TrimSpace(req.Name); v != "" {
+	if v := store.CleanNodeName(req.Name); v != "" {
 		name = v
 	}
 

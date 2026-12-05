@@ -126,6 +126,21 @@ for arg in "$@"; do
         *)           echo "未知参数: $arg"; usage ;;
     esac
 done
+# 这些值会原样拼进 systemd 的 unit 文件。
+#
+# 一个换行就能往 unit 里加一条新指令，而 unit 是以 root 跑的，
+# 等于给自己开了个后门。执行这个脚本本身就需要 root，但名字以后
+# 可能由控制台自动填进来，不能留这条路。
+for pair in "panel:$PANEL" "token:$TOKEN" "name:$NODE_NAME" "bin-dir:$BIN_DIR" "ports:$PORTS"; do
+    key="${pair%%:*}"
+    val="${pair#*:}"
+
+    if [ "$(printf "%s" "$val" | tr -d '\n\r')" != "$val" ]; then
+        echo "错误：--${key} 不能包含换行"
+        exit 1
+    fi
+done
+
 
 # 卸载不需要面板地址和令牌：它只是把本机装过的东西拆掉。
 # 这条路径要尽量独立，面板连不上、令牌过期都不该妨碍清理。

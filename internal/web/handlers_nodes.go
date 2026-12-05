@@ -139,15 +139,9 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 	before := *n
 
 	// 节点名只用于显示（日志、自检提示、隧道列表），没有唯一约束，
-	// 也不参与关联查询，所以可以随便改。
-	if v := strings.TrimSpace(r.PostFormValue("name")); v != "" {
-		if len([]rune(v)) > 32 {
-			setFlash(w, flashErr, "节点名最长 32 个字符")
-			s.renderAfter(w, r, "/admin/nodes")
-
-			return
-		}
-
+	// 也不参与关联查询，所以可以随便改。但要洗掉控制字符——名字会被
+	// 拼进 systemd 的 unit 文件，换行能往里面插指令。
+	if v := store.CleanNodeName(r.PostFormValue("name")); v != "" {
 		n.Name = v
 	}
 
