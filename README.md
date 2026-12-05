@@ -6,10 +6,10 @@
 
 ```sh
 curl -fsSL https://github.com/lingeringdawn/ldfrp-panel/releases/latest/download/install-panel.sh \
-  | sudo sh -s -- --domain=你的面板域名
+  | sudo sh
 ```
 
-装完会打印访问地址和管理员初始密码。
+安装完成后将输出访问地址、管理员初始密码，以及需要放行的端口。
 
 ## 卸载
 

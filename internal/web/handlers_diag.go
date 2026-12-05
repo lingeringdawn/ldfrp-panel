@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -41,6 +42,7 @@ func (s *Server) diagnostics(force bool, r *http.Request) *diagSnapshot {
 		Nodes:    s.nodes,
 		Tunnels:  s.tunnels,
 		Version:  s.version,
+		LocalIP:  s.localPublicIP(ctx),
 		CertStatus: func(suffix string) (bool, string, int) {
 			if s.tunnelCerts == nil {
 				return false, "", 0
@@ -125,3 +127,16 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 var (
 	_ = store.StatusActive
 )
+
+// localPublicIP 取本机节点的公网地址，用于核对域名解析。
+//
+// 面板自己不知道对外是哪个地址——多网卡、NAT、弹性 IP 都可能。本机节点
+// 注册时记下的那个地址最接近实际，取不到就返回空，只做「能否解析」的判断。
+func (s *Server) localPublicIP(ctx context.Context) string {
+	n, err := s.nodes.Local(ctx)
+	if err != nil || n == nil {
+		return ""
+	}
+
+	return n.PublicIP
+}

@@ -188,21 +188,54 @@ if [ -d /run/systemd/system ]; then
     SINCE=$(systemctl show -p ExecMainStartTimestamp --value ldfrpd 2>/dev/null || true)
 
     if [ -n "$SINCE" ]; then
-        PASS=$(journalctl -u ldfrpd --no-pager --since "$SINCE" 2>/dev/null | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
+        LOGS=$(journalctl -u ldfrpd --no-pager --since "$SINCE" 2>/dev/null || true)
     else
-        PASS=$(journalctl -u ldfrpd --no-pager -n 40 2>/dev/null | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
+        LOGS=$(journalctl -u ldfrpd --no-pager -n 40 2>/dev/null || true)
     fi
+
+    PASS=$(printf '%s\n' "$LOGS" | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
+
     if [ -n "$PASS" ]; then
         echo "  管理员账号  admin"
         echo "  初始密码    $PASS"
         echo ""
-        echo "  请登录后立即修改密码。"
+        echo "  首次登录后请立即修改密码。"
         echo ""
     fi
+
+    # 从启动日志里取面板实际监听的地址。
+    #
+    # 端口由系统分配时日志里写的是占位地址，这里换成真正的出口地址；
+    # 取不到就保留原来的提示，不让用户对着一个空值发愣。
+    RAW=$(printf '%s\n' "$LOGS" | sed -n 's/.*打开=\(http[^ ]*\).*/\1/p' | tail -1 || true)
+    PORT=$(printf '%s' "$LOGS" | sed -n 's/.*listen=:\([0-9]*\).*/\1/p' | tail -1 || true)
 fi
 
-echo "  打开  端口由系统分配，从日志里取："
-echo "    journalctl -u ldfrpd | grep 打开"
+if [ -n "${RAW:-}" ]; then
+    IP=$(ip -4 route get 1.1.1.1 2>/dev/null \
+        | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' || true)
+
+    if [ -n "$IP" ]; then
+        WORD=$(printf '%s' "$RAW" | sed "s|<这台机器的地址>|$IP|")
+        echo "  访问地址  $WORD"
+    else
+        echo "  访问地址  $RAW"
+    fi
+else
+    echo "  访问地址  端口由系统分配，请从日志中获取："
+    echo "            journalctl -u ldfrpd | grep 打开"
+fi
 echo ""
-echo "  登录后到「设置」页可以填面板域名，填完重启会切到 443。"
-echo "  证书也在那里申请。"
+
+echo "  面板域名与证书请在登录后于「设置」页配置。"
+echo "  配置域名之前，需将该域名的 A 记录指向本机公网地址。"
+echo ""
+
+# 端口放行清单：面板无法代为操作，但必须让人知道要开哪些。
+echo "  以下端口需在云服务商控制台放行："
+echo "    80 / 443      面板与隧道入口（配置域名后启用）"
+echo "    7000          客户端接入端口"
+echo "    30000-39999   TCP / UDP 隧道端口段"
+if [ -n "${PORT:-}" ]; then
+    echo "    $PORT          面板当前监听端口"
+fi

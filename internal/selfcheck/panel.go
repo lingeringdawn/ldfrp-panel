@@ -20,6 +20,10 @@ type PanelOptions struct {
 	Tunnels  *store.Tunnels
 	Version  string
 
+	// LocalIP 是本机公网地址，用于核对域名解析是否指向自己。
+	// 为空时只检查域名能否解析。
+	LocalIP string
+
 	// CertStatus 查询某个域名后缀的证书状态。
 	// 为 nil 时跳过证书检查（比如只跑部分检查的场合）。
 	CertStatus func(suffix string) (has bool, notAfter string, daysLeft int)
@@ -63,6 +67,7 @@ func RunPanel(ctx context.Context, o PanelOptions) *diag.Report {
 		checkNodePorts(ctx, r, list)
 	}
 	checkTunnelDNS(ctx, r, o)
+	checkPanelDNS(ctx, r, o)
 	checkChinaHTTP(r, o)
 
 	return r
@@ -140,21 +145,34 @@ func checkTunnelDomain(ctx context.Context, r *diag.Report, o PanelOptions) {
 		return
 	}
 
-	var configured []string
+	var configured, missing []string
 
 	for _, n := range list {
-		if suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), "."); suffix != "" {
+		suffix := strings.TrimPrefix(strings.TrimPrefix(n.DomainSuffix, "*."), ".")
+
+		if suffix != "" {
 			configured = append(configured, n.Name+" → *."+suffix)
+
+			continue
+		}
+
+		// 只有启用的节点才需要：停用的节点本来就不提供隧道
+		if n.Enabled {
+			missing = append(missing, n.Name)
 		}
 	}
 
-	if len(configured) == 0 {
+	if len(missing) > 0 {
 		r.Warn("tunnel-domain", "隧道域名",
-			"所有节点都还没设置域名后缀",
-			"HTTP / HTTPS 隧道需要一个域名才能访问",
-			"在「节点」页给需要用域名的节点填写后缀，例如 node1.example.com",
-			"该后缀的泛解析要指向那台节点，否则访问无法到达")
+			"以下节点未设置域名后缀："+strings.Join(missing, "、"),
+			"这些节点无法提供 HTTP / HTTPS 隧道，只能建 TCP 和 UDP",
+			"在「节点」页为它们填写后缀，例如 node1.example.com",
+			"该后缀的泛解析需要指向对应节点，否则访问无法到达")
 
+		return
+	}
+
+	if len(configured) == 0 {
 		return
 	}
 
@@ -397,4 +415,52 @@ func orNone(v string) string {
 func checkLocalPorts(r *diag.Report, cfg PanelConfig) {
 	checkLocalPortConflict(r, cfg)
 	checkEntryPort(r, cfg)
+}
+// checkPanelDNS 检查面板域名的解析是否指向本机。
+//
+// 域名填上之后，面板会按它提供 HTTPS，但能不能访问取决于 DNS 有没有
+// 指过来。这一步不检查的话，用户会看到「已启动 HTTPS」却在浏览器里打不开。
+func checkPanelDNS(ctx context.Context, r *diag.Report, o PanelOptions) {
+	domain := o.Config.Domain
+	if domain == "" {
+		r.Warn("panel-dns", "面板域名解析",
+			"面板还没有配置域名",
+			"没有域名时只能通过 IP 和端口访问，浏览器会提示连接不安全",
+			"在「设置」页填写面板域名，并把该域名的 A 记录指向本机")
+
+		return
+	}
+
+	resolveCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	addrs, err := net.DefaultResolver.LookupHost(resolveCtx, domain)
+	if err != nil || len(addrs) == 0 {
+		r.Warn("panel-dns", "面板域名解析",
+			fmt.Sprintf("%s 没有解析记录", domain),
+			"配置域名后需要添加一条 A 记录指向本机，否则无法通过该域名访问",
+			diag.FixDNS(domain, o.LocalIP)...)
+
+		return
+	}
+
+	// 没有本机地址可比对时，能解析出来就算通过
+	if o.LocalIP == "" {
+		r.OKCheck("panel-dns", "面板域名解析", domain+" → "+strings.Join(addrs, ", "))
+
+		return
+	}
+
+	for _, a := range addrs {
+		if a == o.LocalIP {
+			r.OKCheck("panel-dns", "面板域名解析", domain+" → "+o.LocalIP)
+
+			return
+		}
+	}
+
+	r.Warn("panel-dns", "面板域名解析",
+		fmt.Sprintf("%s 解析到 %s", domain, strings.Join(addrs, ", ")),
+		fmt.Sprintf("与本机公网地址 %s 不一致，访问会落到别处", o.LocalIP),
+		diag.FixDNS(domain, o.LocalIP)...)
 }
