@@ -302,7 +302,7 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 		log.Warn("控制台只提供 HTTP 访问",
 			"原因", "没有配置面板域名",
 			"影响", "公网访问会不安全，浏览器也会提示",
-			"怎么配", "在配置文件的 domain 里填上，或者跑 ldfrpd init 重新引导")
+			"怎么配", "登录后在「设置」页填写面板域名，重启生效")
 
 		return nil, nil
 	}

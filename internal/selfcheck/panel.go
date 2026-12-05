@@ -126,7 +126,7 @@ func checkCert(r *diag.Report, cfg PanelConfig) {
 		r.Warn("cert", "访问时的安全提示",
 			"面板只提供 HTTP，浏览器会把连接标记为不安全",
 			"没有配置面板域名，申请不到浏览器信任的证书",
-			"在配置文件的 domain 里填上域名，A 记录指向这台机器的公网地址（可用 curl ifconfig.me 查），再重启面板",
+			"在「设置」页填写面板域名，将该域名的 A 记录指向本机公网地址，然后重启面板",
 			"或者在前面加一层反向代理，由它负责 TLS")
 
 	default:
@@ -421,13 +421,10 @@ func checkLocalPorts(r *diag.Report, cfg PanelConfig) {
 // 域名填上之后，面板会按它提供 HTTPS，但能不能访问取决于 DNS 有没有
 // 指过来。这一步不检查的话，用户会看到「已启动 HTTPS」却在浏览器里打不开。
 func checkPanelDNS(ctx context.Context, r *diag.Report, o PanelOptions) {
+	// 没有域名时不在这里重复提醒：证书那一项已经说过，
+	// 这里只负责「填了域名但解析不对」。
 	domain := o.Config.Domain
 	if domain == "" {
-		r.Warn("panel-dns", "面板域名解析",
-			"面板还没有配置域名",
-			"没有域名时只能通过 IP 和端口访问，浏览器会提示连接不安全",
-			"在「设置」页填写面板域名，并把该域名的 A 记录指向本机")
-
 		return
 	}
 
