@@ -182,6 +182,7 @@ $uninstallCmd = Join-Path $uninstallDir "uninstall.cmd"
 
 $batch = @"
 @echo off
+chcp 65001 >nul
 setlocal
 echo 正在卸载 LDFRP 设备客户端...
 taskkill /f /im ldfrpd.exe >nul 2>&1
@@ -195,8 +196,13 @@ rem 交给独立进程删除本脚本所在目录，否则删不掉自身
 start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q ""%LOCALAPPDATA%\ldfrp-uninstall"""
 "@
 
-# 用系统 ANSI 写，cmd 读批处理就是这个编码；UTF-8 会让中文变乱码
-Set-Content -Path $uninstallCmd -Value $batch -Encoding Default
+# 无 BOM 的 UTF-8 写入，批处理首行用 chcp 65001 切到对应代码页。
+#
+# 不能用 -Encoding Default：Windows PowerShell 5.1 下是 ANSI，
+# PowerShell 7 下却是 UTF-8，同一个脚本在两种环境里写出不同编码。
+# BOM 也不要——cmd 会把 BOM 当成命令的一部分。
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText($uninstallCmd, $batch, $utf8)
 
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LDFRP-Agent"
 New-Item -Path $uninstallKey -Force | Out-Null

@@ -39,13 +39,22 @@ func TestAgentPS1HasUninstallEntry(t *testing.T) {
 		}
 	}
 
-	// 批处理里有中文提示，用 ASCII 写会变成问号；cmd 读的是系统 ANSI
+	// 批处理里有中文提示，编码方式必须明确
 	if strings.Contains(body, "-Encoding ASCII") {
-		t.Error("卸载批处理不应以 ASCII 编码写入，中文提示会变成问号")
+		t.Error("不应以 ASCII 写批处理，中文提示会变成问号")
 	}
 
-	if !strings.Contains(body, "-Encoding Default") {
-		t.Error("卸载批处理应以系统 ANSI 编码写入")
+	// 注释里提到过 -Encoding Default 为什么不行，只查实际调用
+	if strings.Contains(body, "Set-Content -Path $uninstallCmd -Value $batch -Encoding Default") {
+		t.Error("-Encoding Default 在 PowerShell 5.1 是 ANSI、7 是 UTF-8，行为不一致")
+	}
+
+	if !strings.Contains(body, "UTF8Encoding $false") {
+		t.Error("应以无 BOM 的 UTF-8 写入批处理")
+	}
+
+	if !strings.Contains(body, "chcp 65001") {
+		t.Error("批处理首行需要 chcp 65001，否则 UTF-8 中文在 cmd 里是乱码")
 	}
 
 	// 卸载分支要一并清掉注册表项，否则「设置 → 应用」里会留下空条目
