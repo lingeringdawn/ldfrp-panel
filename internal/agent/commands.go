@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 )
@@ -77,6 +78,26 @@ func handleUpdate(ctx context.Context, client *Client, token, version, downloadU
 		report("failed", "替换失败："+err.Error())
 
 		return false
+	}
+
+	// Windows 上没有 systemd 这类东西，进程退出就没人拉起了：
+	// 更新成功、程序也换了，但设备从此离线。上一次就是这么挂的。
+	// 这里自己启动一个新进程，再把当前进程交给调用方结束。
+	//
+	// Linux 不这么做——systemd 的 Restart=always 会拉起新版本，
+	// 自己再起一个会变成两个进程同时连控制台。
+	if runtime.GOOS == "windows" {
+		next := exec.Command(self, os.Args[1:]...)
+		next.Dir = dirOf(self)
+
+		if err := next.Start(); err != nil {
+			log.Error("启动新版本失败", "err", err)
+			report("failed", "已替换成 "+version+"，但启动失败："+err.Error())
+
+			return false
+		}
+
+		log.Info("新版本已启动", "version", version, "pid", next.Process.Pid)
 	}
 
 	log.Info("新版本已就位，退出等待服务管理器拉起", "version", version)

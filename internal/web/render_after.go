@@ -60,13 +60,28 @@ func (s *Server) renderAfter(w http.ResponseWriter, r *http.Request, path string
 	}
 }
 
-// carryFlashCookies 把响应里刚设置的 flash cookie 合并进请求。
+// carryFlashCookies 把响应里刚设置的一次性 cookie 合并进请求。
+//
+// 除了 flash 提示，还包括两条「只显示一次」的内容：部署命令和
+// 节点重新绑定的命令。它们写进响应、由紧随其后的页面读取，而
+// renderAfter 是直接渲染而不是跳转，两步挤在同一个请求里——
+// 不回灌的话页面读到的是空值，卡片就永远不出现。
+//
+// 读完之后对应的 pop 函数会把删除指令写进响应，浏览器收到后清掉，
+// 所以刷新页面不会再看一次。
 func carryFlashCookies(w http.ResponseWriter, r *http.Request) {
 	fresh := map[string]string{}
 
+	oneShot := map[string]bool{
+		flashOK:           true,
+		flashErr:          true,
+		deployTokenCookie: true,
+		nodeRebindCookie:  true,
+	}
+
 	for _, line := range w.Header().Values("Set-Cookie") {
 		name, val, ok := splitSetCookie(line)
-		if !ok || (name != flashOK && name != flashErr) {
+		if !ok || !oneShot[name] {
 			continue
 		}
 

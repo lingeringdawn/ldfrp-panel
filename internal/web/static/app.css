@@ -16,6 +16,16 @@
     --err: #b42318;
     --radius: 10px;
     --shadow: 0 1px 2px rgba(31, 27, 46, .06);
+
+    /* 下面这组原先只写了 var(--x, 回退值) 而没定义，于是永远取回退值：
+     * 深色主题下背景仍是浅灰、边框仍是浅色，和浅色系文字叠在一起就糊了。
+     * 这里统一补上，回退值只作为兜底保留。 */
+    --line: var(--border);
+    --bg-soft: #f0eef7;
+    --code-bg: #eeeaf6;
+    --accent: var(--primary);
+    --accent-soft: #b9a8f5;
+    --danger: var(--err);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -28,6 +38,19 @@
         --primary: #8b73f0;
         --primary-dark: #7a62e0;
         --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+
+        --line: var(--border);
+        --bg-soft: #24202f;
+        --code-bg: #262234;
+        --accent: var(--primary);
+        --accent-soft: #5a4a9e;
+
+        /* 状态色原本没跟着主题走，深底上仍是浅色主题那套深绿深红，
+         * 对比度只有 3:1 左右。换成各自的亮色版本，约 7:1。 */
+        --ok: #4ade80;
+        --warn: #fbbf24;
+        --err: #f87171;
+        --danger: var(--err);
     }
 }
 
