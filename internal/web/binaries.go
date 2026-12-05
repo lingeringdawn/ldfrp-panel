@@ -57,7 +57,14 @@ func (b *binaryStore) Cleanup() {
 //
 // 带上版本：面板升级后旧文件不再被引用，不会出现「新面板配旧二进制」。
 func binaryName(version, goos, arch string) string {
-	return fmt.Sprintf("ldfrpd-%s-%s-%s", goos, arch, version)
+	name := fmt.Sprintf("ldfrpd-%s-%s-%s", goos, arch, version)
+
+	// Windows 的可执行文件带 .exe 后缀，缓存文件名跟着走
+	if goos == "windows" {
+		name += ".exe"
+	}
+
+	return name
 }
 
 // validGoos / validArch 限定允许请求的目标，避免被当成任意文件读取。
@@ -270,6 +277,13 @@ func expandSource(tmpl, goos, arch, version string) string {
 	out := strings.ReplaceAll(tmpl, "{os}", goos)
 	out = strings.ReplaceAll(out, "{arch}", arch)
 	out = strings.ReplaceAll(out, "{version}", version)
+
+	// release 里 Windows 产物是 ldfrpd-windows-amd64.exe，
+	// 少了这个后缀会一直 404。模板里已经写了就不重复加，
+	// 自建镜像可能把后缀写进模板。
+	if goos == "windows" && !strings.HasSuffix(out, ".exe") {
+		out += ".exe"
+	}
 
 	return out
 }
