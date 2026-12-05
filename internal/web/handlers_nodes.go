@@ -137,6 +137,19 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 
 	before := *n
 
+	// 节点名只用于显示（日志、自检提示、隧道列表），没有唯一约束，
+	// 也不参与关联查询，所以可以随便改。
+	if v := strings.TrimSpace(r.PostFormValue("name")); v != "" {
+		if len([]rune(v)) > 32 {
+			setFlash(w, flashErr, "节点名最长 32 个字符")
+			s.renderAfter(w, r, "/admin/nodes")
+
+			return
+		}
+
+		n.Name = v
+	}
+
 	bindPort := atoiOr(r.PostFormValue("bind_port"), n.BindPort)
 	if bindPort < 1 || bindPort > 65535 {
 		setFlash(w, flashErr, "bindPort 必须在 1–65535 之间")
