@@ -443,16 +443,11 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
 .step-why { font-size: 13px; color: var(--muted, #6b7280); margin-top: 3px; line-height: 1.6; }
 .step-body-inner { margin-top: 10px; }
 
-/* 可选完善项 */
-.opt-list { display: flex; flex-direction: column; gap: 2px; }
-.opt {
-  display: flex; align-items: center; gap: 12px;
-  padding: 11px 0; border-bottom: 1px solid var(--line, #f0f0f0);
-}
-.opt:last-child { border-bottom: none; }
-.opt-main { flex: 1; min-width: 0; }
-.opt-title { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
-.opt-detail { font-size: 13px; color: var(--muted, #6b7280); margin-top: 3px; line-height: 1.6; }
+/* 这里原本有一组「可选完善项」的样式：.opt-list / .opt / .opt-main /
+ * .opt-title / .opt-detail。模板里已经没有任何一处用它们了，但 .opt 那条
+ * 残留下来，和表单标签里表示「（可选）」的 .opt 撞名——它的
+ * display: flex 把那些本来该跟在标签后面的注释变成了块级元素，全部
+ * 掉到下一行。删掉。 */
 .btn-ghost {
   background: transparent; border: 1px solid var(--line, #ddd);
   color: inherit; white-space: nowrap; font-size: 13px;
