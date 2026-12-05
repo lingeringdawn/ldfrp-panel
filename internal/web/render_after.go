@@ -77,6 +77,7 @@ func carryFlashCookies(w http.ResponseWriter, r *http.Request) {
 		flashErr:          true,
 		deployTokenCookie: true,
 		nodeRebindCookie:  true,
+		deviceStartCookie: true,
 	}
 
 	for _, line := range w.Header().Values("Set-Cookie") {

@@ -17,12 +17,23 @@ import (
 
 // devicesPage 展示当前用户的设备。
 func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
-	// 顺手把心跳超时的设备标记停用。放在这里是因为它必须和页面上
-	// 那个「在线」判定用同一个窗口，否则会出现「显示离线却仍启用」。
-	if n, err := s.devices.DisableStale(r.Context(), store.DeviceOnlineWindow); err != nil {
-		s.log.Warn("标记离线设备失败", "err", err)
-	} else if n > 0 {
-		s.log.Info("已自动停用离线设备", "count", n)
+	s.renderDevices(w, r, true)
+}
+
+// renderDevices 渲染设备页。checkStale 控制要不要顺带停用离线设备。
+//
+// 普通访问传 true：它必须和页面上的「在线」判定用同一个窗口，否则会
+// 出现「显示离线却还是启用」这种自相矛盾的样子。
+//
+// 用户刚点过「启动」时传 false：设备本来就还离线，再查一遍等于立刻把它
+// 停回去，用户会看到自己点的按钮毫无作用。
+func (s *Server) renderDevices(w http.ResponseWriter, r *http.Request, checkStale bool) {
+	if checkStale {
+		if n, err := s.devices.DisableStale(r.Context(), store.DeviceOnlineWindow); err != nil {
+			s.log.Warn("标记离线设备失败", "err", err)
+		} else if n > 0 {
+			s.log.Info("已自动停用离线设备", "count", n)
+		}
 	}
 
 	ctx := r.Context()
@@ -538,7 +549,9 @@ func (s *Server) deviceToggle(w http.ResponseWriter, r *http.Request) {
 		setDeviceStartCommand(w, agentStartCommand(dev.Platform, s.publicURL(r)))
 		setFlash(w, flashOK, "已恢复。设备当前不在线，用下面的命令把它启动起来")
 
-		s.renderAfter(w, r, "/devices")
+		// 不走 renderAfter：那会重新触发离线检查，把刚恢复的又停回去
+		carryFlashCookies(w, r)
+		s.renderDevices(w, r, false)
 
 		return
 	}
