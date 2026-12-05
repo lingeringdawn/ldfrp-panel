@@ -5,7 +5,6 @@
 package config
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -329,9 +328,8 @@ func Load(args []string) (*Config, error) {
 		return nil, fmt.Errorf("创建证书目录失败：%w", err)
 	}
 
-	if cfg.Listen == "" {
-		return nil, errors.New("监听地址不能为空")
-	}
+	// 监听地址允许为空：域名可能来自面板设置，要等数据库读出来才知道
+	// 该不该收在 443。真正的默认值在 main 里定，这里只保证不是空跑。
 
 
 	// 面板的访问域名有两种用法，分开看：
