@@ -99,9 +99,19 @@ func (s *Server) Start(ctx context.Context) error {
 		return nil
 	}
 
-	// 443：面板与隧道共用，按 Host 分流
+	// 主入口：有证书是 443，没有就是明文端口，两者都按 Host 分流
 	if err := serve(s.cfg.Listen, s.tlsCfg != nil, s.entryHandler()); err != nil {
-		return err
+		// 没域名时默认占 80，被占的情况很常见（机器上已经有 nginx）。
+		// 这时候退回系统分配，而不是让整个面板起不来——地址会打日志。
+		if s.cfg.Domain != "" || s.cfg.Listen != ":80" {
+			return err
+		}
+
+		s.log.Warn("80 端口被占用，改用系统分配", "err", err)
+
+		if err := serve(":0", false, s.entryHandler()); err != nil {
+			return err
+		}
 	}
 
 	// 80：证书校验、到 HTTPS 的跳转，以及 HTTP 隧道

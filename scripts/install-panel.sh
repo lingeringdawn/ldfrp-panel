@@ -354,11 +354,11 @@ else
 
     if [ -n "$PORT" ]; then
         echo "  打开  http://<这台机器的地址>:$PORT"
-        echo ""
-        echo "  没配域名，面板只提供 HTTP。公网开放前把域名填进配置文件并重启，"
-        echo "或者在前面加一层反向代理由它负责 TLS。"
     else
-        echo "  端口由系统分配，启动后从日志里取："
-        echo "    journalctl -u ldfrpd | grep 打开"
+        echo "  打开  http://<这台机器的地址>"
     fi
+
+    echo ""
+    echo "  没配域名，面板只提供 HTTP。之后要 HTTPS 就重跑一次这条命令填上域名，"
+    echo "  或者在配置文件里改 domain 后重启。"
 fi

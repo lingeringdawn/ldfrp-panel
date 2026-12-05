@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/lingeringdawn/ldfrp-panel/internal/config"
 	"context"
 	"log/slog"
 	"net/http"
@@ -131,13 +132,12 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 
 	spec := specOf(n, n.ConfigVersion)
 
-	// 面板配了域名时它自己占着 80 / 443 做统一入口，本机节点再监听
-	// 这两个端口只会抢不到。它的 vhost 端口照旧，隧道流量由面板转过来。
+	// 面板自己就是入口：它占着 80 或 443，本机节点再监听这两个端口只会
+	// 抢不到。vhost 端口照旧，隧道流量由面板转过来。
+	//
 	// addrOf 里 0 表示「用默认端口」，要真正不监听得用 -1。
-	if s.cfg != nil && s.cfg.Domain != "" {
-		spec.EntryHTTPPort = -1
-		spec.EntryHTTPSPort = -1
-	}
+	spec.EntryHTTPPort = -1
+	spec.EntryHTTPSPort = -1
 
 	if err := rt.Apply(ctx, spec, cert, log); err != nil {
 		rt.Stop()
@@ -152,12 +152,7 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 	// 面板统一入口时，隧道流量走的是面板的 80 / 443，本机节点自己
 	// 不监听那两个端口——但能力上它确实支持 HTTP / HTTPS 隧道，
 	// 所以按面板的监听端口算，而不是它自己的。
-	liveHTTP, liveHTTPS := rt.LivePorts()
-
-	if s.cfg != nil && s.cfg.Domain != "" {
-		liveHTTP = portFromAddr(s.cfg.HTTPListen)
-		liveHTTPS = portFromAddr(s.cfg.Listen)
-	}
+	liveHTTP, liveHTTPS := panelEntryPorts(s.cfg)
 
 	if err := s.nodes.SetLiveEntries(ctx, n.ID, liveHTTP, liveHTTPS); err != nil {
 		log.Warn("记录本机节点入口能力失败", "err", err)
@@ -219,13 +214,12 @@ func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
 
 	spec := specOf(n, n.ConfigVersion)
 
-	// 面板配了域名时它自己占着 80 / 443 做统一入口，本机节点再监听
-	// 这两个端口只会抢不到。它的 vhost 端口照旧，隧道流量由面板转过来。
+	// 面板自己就是入口：它占着 80 或 443，本机节点再监听这两个端口只会
+	// 抢不到。vhost 端口照旧，隧道流量由面板转过来。
+	//
 	// addrOf 里 0 表示「用默认端口」，要真正不监听得用 -1。
-	if s.cfg != nil && s.cfg.Domain != "" {
-		spec.EntryHTTPPort = -1
-		spec.EntryHTTPSPort = -1
-	}
+	spec.EntryHTTPPort = -1
+	spec.EntryHTTPSPort = -1
 
 	if err := rt.Apply(ctx, spec, cert, log); err != nil {
 		log.Warn("本机节点应用配置失败", "err", err)
@@ -496,12 +490,7 @@ func (s *Server) localHeartbeatOnce(ctx context.Context) {
 	}
 
 	// 2. 入口能力：frps 重建后端口可能变，跟着刷新一次
-	liveHTTP, liveHTTPS := rt.LivePorts()
-
-	if s.cfg != nil && s.cfg.Domain != "" {
-		liveHTTP = portFromAddr(s.cfg.HTTPListen)
-		liveHTTPS = portFromAddr(s.cfg.Listen)
-	}
+	liveHTTP, liveHTTPS := panelEntryPorts(s.cfg)
 
 	if liveHTTP != n.LiveEntryHTTP || liveHTTPS != n.LiveEntryHTTPS {
 		if err := s.nodes.SetLiveEntries(ctx, n.ID, liveHTTP, liveHTTPS); err != nil {
@@ -532,4 +521,23 @@ func (s *Server) localHeartbeatOnce(ctx context.Context) {
 	if _, _, err := s.trafficRec.Record(ctx, n.ID, list); err != nil {
 		s.log.Warn("记录本机节点流量失败", "err", err)
 	}
+}
+// panelEntryPorts 返回入口实际对外的端口。
+//
+// 面板自己就是入口，本机节点不再监听 80 / 443，所以这两个端口要按
+// 面板的配置算，而不是节点自己的 —— 节点报 0 的话，建 HTTP 隧道时
+// 会被判成「这台节点不支持 HTTP」。
+//
+// 没域名时面板只在 80 上提供 HTTP，HTTPS 那一格报 0。
+func panelEntryPorts(cfg *config.Config) (int, int) {
+	if cfg == nil {
+		return 0, 0
+	}
+
+	if cfg.Domain != "" {
+		return portFromAddr(cfg.HTTPListen), portFromAddr(cfg.Listen)
+	}
+
+	// 没域名：Listen 本身就是那个 HTTP 入口
+	return portFromAddr(cfg.Listen), 0
 }
