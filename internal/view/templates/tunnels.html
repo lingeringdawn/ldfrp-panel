@@ -60,9 +60,9 @@
       <div class="row2">
         <label class="field">
           <span>节点</span>
-          <select name="node_id" required>
+          <select name="node_id" id="node_id" required onchange="ldNodeChange()">
             {{range .Nodes}}
-            <option value="{{.ID}}">{{.Name}}（{{.Types}}{{if .Suffix}} · {{.Suffix}}{{end}}）</option>
+            <option value="{{.ID}}" data-types="{{.TypeList}}">{{.Name}}（{{.Types}}{{if .Suffix}} · {{.Suffix}}{{end}}）</option>
             {{end}}
           </select>
         </label>
@@ -221,6 +221,38 @@ function ldTypeChange() {
         hint.textContent = '本地服务需自行提供 https，证书需与访问域名匹配。';
     }
 }
-if (document.getElementById('type')) { ldTypeChange(); }
+
+// 按所选节点能用的类型收窄类型下拉。
+//
+// 节点有没有域名后缀、vhost 端口开没开，决定了它能不能跑 HTTP/HTTPS。
+// 以前这里不看节点，四个选项全给，选完提交才报错——用户已经填完一整张
+// 表了。不支持的直接置灰，并且把选中项挪到第一个可用的。
+function ldNodeChange() {
+    var nodeSel = document.getElementById('node_id');
+    var typeSel = document.getElementById('type');
+    if (!nodeSel || !typeSel) return;
+
+    var opt = nodeSel.options[nodeSel.selectedIndex];
+    var allow = (opt && opt.dataset.types ? opt.dataset.types : '').split(',').filter(Boolean);
+
+    var firstOK = null;
+    for (var i = 0; i < typeSel.options.length; i++) {
+        var o = typeSel.options[i];
+        var ok = allow.length === 0 || allow.indexOf(o.value) >= 0;
+        o.disabled = !ok;
+        if (ok && !firstOK) firstOK = o;
+    }
+
+    // 当前选中的类型被禁掉了就挪走，否则提交时会带一个用不了的值
+    if (typeSel.selectedOptions.length === 0 || typeSel.selectedOptions[0].disabled) {
+        if (firstOK) typeSel.value = firstOK.value;
+    }
+
+    ldTypeChange();
+}
+
+if (document.getElementById('type')) {
+    ldNodeChange();
+}
 </script>
 {{end}}

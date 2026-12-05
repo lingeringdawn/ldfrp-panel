@@ -65,12 +65,15 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 	for _, n := range nodes {
 		nodeByID[n.ID] = n
 		nodeRows = append(nodeRows, map[string]any{
-			"ID":     n.ID,
-			"Name":   n.Name,
-			"Types":  typeLabels(n.Types()),
-			"Suffix": store.NormalizeDomain(n.DomainSuffix),
-			"HTTP":   n.VhostHTTPPort > 0,
-			"HTTPS":  n.VhostHTTPSPort > 0,
+			"ID":    n.ID,
+			"Name":  n.Name,
+			"Types": typeLabels(n.Types()),
+			// TypeList 是给脚本用的原始值，不能拿 Types 那个：它是
+			// 「TCP、UDP」这种给人看的，拆开还得再处理一遍分隔符。
+			"TypeList": strings.Join(n.Types(), ","),
+			"Suffix":   store.NormalizeDomain(n.DomainSuffix),
+			"HTTP":     n.VhostHTTPPort > 0,
+			"HTTPS":    n.VhostHTTPSPort > 0,
 		})
 	}
 
