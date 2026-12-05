@@ -233,18 +233,15 @@ func run() error {
 	}
 
 
-	// 地址提示要和实际能力一致：没有证书时只说 http，不然人会照着
-	// https 去开，然后卡在握手失败上。
-	if cfg.Domain != "" {
-		if certCfg != nil {
-			logger.Info("控制台地址", "打开", "https://"+cfg.Domain+portSuffix(cfg.Listen))
-		} else {
-			logger.Info("控制台地址",
-				"打开", "http://"+cfg.Domain+portSuffix(cfg.Listen),
-				"说明", "证书还没配置，现在只能用 http；到「设置」页申请后重启即可切到 https")
-		}
-	} else {
-		logger.Info("控制台地址", "打开", "http://<这台机器的地址>"+portSuffix(cfg.Listen))
+	// 访问地址不在这里打印：此刻还没开始监听，端口是 0 的话拼出来就是
+	// 「http://<地址>:0」，等于没给。地址由 Start 在监听成功后按实际
+	// 端口输出（见 start.go 的「控制台已就绪」）。
+	//
+	// 这里只说清楚证书状况——它决定用户该用 http 还是 https。
+	if cfg.Domain != "" && certCfg == nil {
+		logger.Warn("面板还没有证书，只能按 http 访问",
+			"地址", "http://"+cfg.Domain,
+			"怎么申请", "登录后在「设置」页申请，签发后重启切到 https")
 	}
 
 	if initialPass != "" {
@@ -438,19 +435,3 @@ func orNone(v string) string {
 }
 
 var _ = errors.Is
-
-// portSuffix 从监听地址里取出 :端口，:80 / :443 这种标准端口直接省掉。
-func portSuffix(addr string) string {
-	i := strings.LastIndex(addr, ":")
-	if i < 0 {
-		return ""
-	}
-
-	port := addr[i:]
-
-	if port == ":80" || port == ":443" {
-		return ""
-	}
-
-	return port
-}
