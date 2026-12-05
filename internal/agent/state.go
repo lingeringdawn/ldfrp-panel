@@ -42,7 +42,10 @@ type Tunnel struct {
 	Encryption  bool   `json:"use_encryption"`
 	Compression bool   `json:"use_compression"`
 
-	// BandwidthLimit 是出方向限速，形如 "256KB"，空表示不限
+	// BandwidthLimit 是双向合计限速，形如 "256KB"，空表示不限。
+	//
+	// 两个方向共用同一个令牌桶：上行和下行加起来不超过这个值，
+	// 不是每个方向各占一份。
 	BandwidthLimit string `json:"bandwidth_limit,omitempty"`
 }
 

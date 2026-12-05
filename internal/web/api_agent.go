@@ -143,8 +143,10 @@ type AgentTunnel struct {
 	Encryption  bool   `json:"use_encryption"`
 	Compression bool   `json:"use_compression"`
 
-	// BandwidthLimit 是这条隧道的出方向限速，形如 "256KB"。
-	// 空表示不限。frp 只有单值限速，入方向那个字段不参与。
+	// BandwidthLimit 是这条隧道的双向合计限速，形如 "256KB"，空表示不限。
+	//
+	// frp 只有一个限速值，读和写共用同一个令牌桶：上行加下行的总量受限，
+	// 不是两个方向各限一次。
 	BandwidthLimit string `json:"bandwidth_limit,omitempty"`
 }
 
