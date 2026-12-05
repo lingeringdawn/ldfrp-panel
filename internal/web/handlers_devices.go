@@ -17,6 +17,14 @@ import (
 
 // devicesPage 展示当前用户的设备。
 func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
+	// 顺手把心跳超时的设备标记停用。放在这里是因为它必须和页面上
+	// 那个「在线」判定用同一个窗口，否则会出现「显示离线却仍启用」。
+	if n, err := s.devices.DisableStale(r.Context(), store.DeviceOnlineWindow); err != nil {
+		s.log.Warn("标记离线设备失败", "err", err)
+	} else if n > 0 {
+		s.log.Info("已自动停用离线设备", "count", n)
+	}
+
 	ctx := r.Context()
 	user := userFrom(r)
 
@@ -64,7 +72,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 			"Device":     d,
 			"Tunnels":    len(ts),
 			"TunnelList": tunnelRows,
-			"Online":     d.Online(store.NodeOnlineWindow),
+			"Online":     d.Online(store.DeviceOnlineWindow),
 			"Revoked":    d.RevokedAt != nil,
 			"Disabled":   d.Disabled(),
 			"LastSeen":   humanAgo(d.LastSeenAt),
@@ -78,6 +86,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	d["Count"] = len(rows)
 	d["Token"] = user.FrpUser
 	d["PanelURL"] = s.publicURL(r)
+	d["StartCommand"] = popDeviceStartCommand(w, r)
 
 	// 刚生成的命令：生成完直接显示，只显示这一次
 	if cmd := r.URL.Query().Get("cmd"); cmd != "" {
@@ -468,7 +477,7 @@ func (s *Server) deviceUninstall(w http.ResponseWriter, r *http.Request) {
 // 只说「设备当前不在线」会和页面上那行「在线」自相矛盾——用户看到的
 // 是这个矛盾，而不是真正的原因。
 func (s *Server) fallbackHint(dev *store.Device) (title, hint string) {
-	if dev.Online(store.NodeOnlineWindow) {
+	if dev.Online(store.DeviceOnlineWindow) {
 		return "控制通道没有建立",
 			"这台设备最近还有联系，但下发指令用的连接没接上（通常是在重连）。稍等几秒再点一次，或者直接在那台机器上执行下面的命令。"
 	}
@@ -517,9 +526,23 @@ func (s *Server) deviceToggle(w http.ResponseWriter, r *http.Request) {
 
 	if disabled {
 		setFlash(w, flashOK, "已停用，客户端会断开")
-	} else {
-		setFlash(w, flashOK, "已恢复")
+		s.renderAfter(w, r, "/devices")
+
+		return
 	}
 
+	// 恢复（启用）。设备在线时它下一次心跳就会照常跑隧道；
+	// 离线时改标记只是让它下次上线时愿意跑——但没有人去启动它，
+	// 所以给一条命令让人在设备上执行。
+	if !dev.Online(store.DeviceOnlineWindow) {
+		setDeviceStartCommand(w, agentStartCommand(dev.Platform, s.publicURL(r)))
+		setFlash(w, flashOK, "已恢复。设备当前不在线，用下面的命令把它启动起来")
+
+		s.renderAfter(w, r, "/devices")
+
+		return
+	}
+
+	setFlash(w, flashOK, "已恢复")
 	s.renderAfter(w, r, "/devices")
 }

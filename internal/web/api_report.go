@@ -104,7 +104,7 @@ func (s *Server) devicesCommandStatus(w http.ResponseWriter, r *http.Request) {
 	for _, dev := range devices {
 		item := deviceStatusItem{
 			DeviceID:     dev.ID,
-			Online:       dev.Online(store.NodeOnlineWindow),
+			Online:       dev.Online(store.DeviceOnlineWindow),
 			Controllable: s.hub.Online(dev.ID),
 		}
 

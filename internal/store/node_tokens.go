@@ -14,6 +14,12 @@ import (
 // 心跳间隔 30 秒，给三倍余量：网络抖动或短暂重启不应该立刻显示离线。
 const NodeOnlineWindow = 90
 
+// DeviceOnlineWindow 是设备的「在线」判定窗口（秒）。
+//
+// 客户端每 20 秒心跳一次，60 秒等于三个周期：偶尔丢一两次心跳
+// 还不至于把设备算成离线，也就不会被自动停用。
+const DeviceOnlineWindow = 60
+
 // NodeTokenTTL 是部署令牌的有效期。
 //
 // 够管理员把命令复制到目标机器执行，短到万一泄露也很快失效。

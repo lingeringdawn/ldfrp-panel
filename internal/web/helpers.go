@@ -94,6 +94,44 @@ func popRebindCommand(w http.ResponseWriter, r *http.Request) string {
 	return string(raw)
 }
 
+// deviceStartCookie 承载「离线设备怎么启动」的命令。
+const deviceStartCookie = "ldfrp_devstart"
+
+// setDeviceStartCommand 把启动命令放进 cookie。
+func setDeviceStartCommand(w http.ResponseWriter, command string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     deviceStartCookie,
+		Value:    base64.RawURLEncoding.EncodeToString([]byte(command)),
+		Path:     "/devices",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   300,
+	})
+}
+
+// popDeviceStartCommand 取出并清除启动命令。
+func popDeviceStartCommand(w http.ResponseWriter, r *http.Request) string {
+	c, err := r.Cookie(deviceStartCookie)
+	if err != nil {
+		return ""
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     deviceStartCookie,
+		Value:    "",
+		Path:     "/devices",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+
+	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return ""
+	}
+
+	return string(raw)
+}
+
 // errText 是一个可直接当 error 用的字符串。
 //
 // 表单校验里大量需要「返回一句话作为错误」，用 errors.New 每次都要

@@ -23,6 +23,16 @@
     <pre class="cmd" data-copy="{{.WindowsCommand}}">{{.WindowsCommand}}</pre>
   </div>
   {{end}}
+  {{if .StartCommand}}
+  <div class="card" style="border-color:var(--warn);margin:0 0 16px">
+    <h3 class="card-title" style="font-size:14px">在设备上启动客户端</h3>
+    <p class="hint" style="margin:4px 0 10px">
+      设备当前不在线，改标记它收不到。在这台机器上执行下面这条命令，客户端起来后会自己连回来并拉起隧道。
+    </p>
+    <pre class="cmd" data-copy="{{.StartCommand}}">{{.StartCommand}}</pre>
+  </div>
+  {{end}}
+
 
   <div id="pair-device" hidden>
     <form method="post" action="/devices/pair" class="form">

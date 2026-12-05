@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Device 是用户的一台机器。
@@ -268,6 +269,33 @@ func (r *Devices) ByFrpUser(ctx context.Context, frpUser string) (*Device, error
 
 // Disabled 表示这台设备被临时停用。
 func (d *Device) Disabled() bool { return d.DisabledAt != nil }
+
+// DisableStale 把心跳超时的设备标记为停用，返回改了几台。
+//
+// 设备离线本身不影响什么——它本来就不在。标记停用的意义在于下次上线：
+// 停用状态下客户端不会启动隧道，需要用户显式点一次「启动」。这能避免
+// 一台放了很久的机器一开机就把隧道挂上去，而使用者并不知道。
+//
+// 用一条 UPDATE 而不是先查再逐条改：设备页每次渲染都会调它。
+func (r *Devices) DisableStale(ctx context.Context, withinSeconds int) (int64, error) {
+	cutoff := time.Now().UTC().
+		Add(-time.Duration(withinSeconds) * time.Second).
+		Format("2006-01-02 15:04:05")
+
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE devices SET disabled_at = ?
+		WHERE disabled_at IS NULL
+		  AND revoked_at IS NULL
+		  AND (last_seen_at IS NULL OR last_seen_at < ?)
+	`, Now(), cutoff)
+	if err != nil {
+		return 0, err
+	}
+
+	n, _ := res.RowsAffected()
+
+	return n, nil
+}
 
 // SetDisabled 停用或恢复一台设备。
 func (r *Devices) SetDisabled(ctx context.Context, id int64, disabled bool) error {
