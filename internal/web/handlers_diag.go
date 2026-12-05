@@ -118,6 +118,7 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 		Insecure:     s.cfg.Insecure,
 		CAFile:       caFile,
 		CertMode:     mode,
+		HasCert:      s.panelCerts != nil && s.panelCerts.Has(),
 		PublicURL:    s.publicURL(r),
 		TunnelDomain: s.settings.Get("tunnel.domain_suffix"),
 	}
@@ -138,5 +139,6 @@ func (s *Server) localPublicIP(ctx context.Context) string {
 		return ""
 	}
 
-	return n.PublicIP
+	// Address() 会在 public_ip 为空时退回注册地址，多数部署只填了后者
+	return n.Address()
 }

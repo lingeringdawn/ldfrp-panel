@@ -40,6 +40,9 @@ type PanelConfig struct {
 	Insecure     bool
 	CAFile       string
 	CertMode     string
+	// HasCert 表示面板证书是否已经签发到本地。有域名不等于有证书：
+	// 证书要在「设置」页单独申请。
+	HasCert      bool
 	PublicURL    string
 	TunnelDomain string
 
@@ -119,8 +122,19 @@ func checkCert(r *diag.Report, cfg PanelConfig) {
 
 	switch cfg.CertMode {
 	case "acme":
-		r.OKCheck("cert", "访问时的安全提示",
-			fmt.Sprintf("已为 %s 自动申请受信任的证书，浏览器直接就是绿锁", orNone(cfg.Domain)))
+		if cfg.HasCert {
+			r.OKCheck("cert", "访问时的安全提示",
+				fmt.Sprintf("已为 %s 配置受信任的证书", orNone(cfg.Domain)))
+
+			return
+		}
+
+		// 有域名但证书还没签发：旧版本会在这里直接报「已自动申请」，
+		// 而用户打开浏览器看到的却是证书警告。
+		r.Warn("cert", "访问时的安全提示",
+			fmt.Sprintf("%s 已配置，但证书尚未签发", orNone(cfg.Domain)),
+			"访问时将出现证书警告，部分浏览器会直接拦截",
+			"在「设置」页申请面板证书，按提示添加 DNS 记录并完成验证")
 
 	case "http":
 		r.Warn("cert", "访问时的安全提示",
