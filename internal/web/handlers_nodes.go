@@ -44,6 +44,7 @@ func (s *Server) nodesPage(w http.ResponseWriter, r *http.Request) {
 	d["LocalEnabled"] = s.LocalEnabled()
 	d["LocalRunning"] = s.LocalRunning()
 	d["NodeEmptyHint"] = s.nodeEmptyHint()
+	d["NextNodeName"] = s.nextNodeName(ctx)
 
 	d["Nodes"] = rows
 	d["Count"] = len(list)
@@ -77,7 +78,7 @@ func (s *Server) nodeTokenCreate(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 
 	if name == "" {
-		name = "节点"
+		name = s.nextNodeName(r.Context())
 	}
 
 	token, _, err := s.deployTokens.Create(r.Context(), name, user.ID)

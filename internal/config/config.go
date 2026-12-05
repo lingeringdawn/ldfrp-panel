@@ -81,6 +81,10 @@ type Config struct {
 	// NodeToken 是控制台生成的部署令牌，仅在首次注册时使用。
 	NodeToken string
 
+	// NodeName 是部署时指定的节点名，也只在首次注册时生效。
+	// 留空则由控制台按编号命名，之后改名去面板的节点页。
+	NodeName string
+
 	// NodeStatus 打印节点状态后退出。
 	NodeStatus bool
 
@@ -235,6 +239,7 @@ func Load(args []string) (*Config, error) {
 		// 节点和客户端共用 --token：语义按角色区分，
 		// 但形态一样（面板生成的一次性令牌），没必要用两个名字
 		tokenFlag = fs.String("token", envOr("LDFRP_TOKEN", ""), "令牌：节点用部署令牌，客户端用绑定令牌")
+		nameFlag  = fs.String("name", envOr("LDFRP_NAME", ""), "节点名：留空则按控制台的编号命名")
 		nodeStat  = fs.Bool("node-status", false, "打印节点状态后退出")
 
 		oncePair  = fs.Bool("once-pair", false, "绑定成功后立即退出")
@@ -277,6 +282,7 @@ func Load(args []string) (*Config, error) {
 		NodeMode:  normalizeMode(*mode, *nodeMode) == ModeNode,
 		PanelURL:  strings.TrimSpace(*panelURL),
 		NodeToken: strings.TrimSpace(*tokenFlag),
+		NodeName:  strings.TrimSpace(*nameFlag),
 
 		NodeStatus:  *nodeStat,
 		DeviceToken: strings.TrimSpace(*tokenFlag),

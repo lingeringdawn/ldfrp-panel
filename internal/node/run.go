@@ -99,7 +99,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 			return errors.New("节点尚未注册：请用 --token 指定控制台生成的部署令牌")
 		}
 
-		resp, err := client.Register(ctx, cfg.NodeToken, host, portsFromConfig(cfg))
+		resp, err := client.Register(ctx, cfg.NodeToken, host, cfg.NodeName, portsFromConfig(cfg))
 		if err != nil {
 			return fmt.Errorf("注册失败：%w", err)
 		}

@@ -47,7 +47,10 @@ type RegisterRequest struct {
 	PublicIP string `json:"public_ip,omitempty"`
 	Token    string `json:"token"`
 	Hostname string `json:"hostname"`
-	Version  string `json:"version"`
+
+	// Name 是部署时用 --name 指定的节点名，留空由控制台按编号命名。
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version"`
 
 	// Ports 是部署时指定的端口。控制台按它建节点记录，
 	// 这样在装节点时就能避开已被占用的 80/443。
@@ -116,10 +119,11 @@ type HeartbeatResponse struct {
 }
 
 // Register 用部署令牌换取节点身份。
-func (c *Client) Register(ctx context.Context, token, hostname string, ports *PortChoice) (*RegisterResponse, error) {
+func (c *Client) Register(ctx context.Context, token, hostname, name string, ports *PortChoice) (*RegisterResponse, error) {
 	body, err := json.Marshal(RegisterRequest{
 		Token:    token,
 		Hostname: hostname,
+		Name:     name,
 		Version:  c.version,
 		Ports:    ports,
 		// 注册前探一次自己的公网地址：控制台看到的 RemoteAddr

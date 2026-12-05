@@ -259,7 +259,6 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 
 	if n == nil {
 		n = &store.Node{
-			Name:     "本机",
 			Enabled:  true,
 			IsLocal:  true,
 			MaxLevel: 99,
@@ -294,8 +293,9 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 		n.FrpToken = randomString(16)
 	}
 
+	// 首次创建时给个带编号的默认名。已有名字不动——管理员可能改过。
 	if n.Name == "" {
-		n.Name = "本机"
+		n.Name = s.nextNodeName(ctx)
 	}
 
 	n.Enabled = true

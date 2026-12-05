@@ -70,6 +70,8 @@ set -eu
 
 PANEL=""
 TOKEN=""
+# 节点名只在首次注册时用；留空由控制台按编号命名
+NODE_NAME=""
 ARCH_OVERRIDE=""
 SOURCE_OVERRIDE=""
 BIN_DIR="/usr/local/bin"
@@ -88,6 +90,7 @@ usage() {
 用法: install-node.sh --panel=<控制台> --token=<令牌> [选项]
 
 选项:
+  --name=<名称>              节点名，只在首次注册时生效；留空按编号命名
   --arch=<架构>              不写则自动检测（amd64 / arm64 / arm）
   --source=<地址>            部署源，支持 {os} {arch} {version} 占位符
   --bind-port=<端口>         frps 服务端口，默认 7000
@@ -108,6 +111,7 @@ for arg in "$@"; do
     case "$arg" in
         --panel=*)   PANEL="${arg#*=}" ;;
         --token=*)   TOKEN="${arg#*=}" ;;
+        --name=*)    NODE_NAME="${arg#*=}" ;;
         --bin-dir=*) BIN_DIR="${arg#*=}" ;;
         --arch=*)    ARCH_OVERRIDE="${arg#*=}" ;;
         --source=*)  SOURCE_OVERRIDE="${arg#*=}" ;;
@@ -329,7 +333,7 @@ Wants=network-online.target
 Type=simple
 # 显式指定数据目录：systemd 系统服务没有 $HOME，
 # 让程序自己推会失败
-ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp$PORTS
+ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp --name=$NODE_NAME$PORTS
 Restart=always
 RestartSec=5s
 NoNewPrivileges=true
@@ -358,7 +362,7 @@ EOF
 else
     warn "没有 systemd，请自行托管这条命令："
     echo
-    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp$PORTS"
+    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp --name=$NODE_NAME$PORTS"
     echo
 fi
 

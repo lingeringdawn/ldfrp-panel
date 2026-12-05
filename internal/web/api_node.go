@@ -24,6 +24,10 @@ type registerRequest struct {
 	Token    string `json:"token"`
 	Hostname string `json:"hostname"`
 	Version  string `json:"version"`
+
+	// Name 是部署时用 --name 指定的节点名。
+	// 留空就用生成命令时定的那个，再空才按编号生成。
+	Name string `json:"name,omitempty"`
 	// Ports 是部署时指定的端口，控制台按它建记录
 	Ports *node.PortChoice `json:"ports"`
 
@@ -75,8 +79,14 @@ func (s *Server) handleNodeRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 部署时用 --name 指定的名字优先，其次是生成命令时定的那个，
+	// 都没有就按编号给一个。
+	if v := strings.TrimSpace(req.Name); v != "" {
+		name = v
+	}
+
 	if name == "" {
-		name = "节点"
+		name = s.nextNodeName(ctx)
 	}
 
 	nodeKey := "ndk_" + randomString(24)

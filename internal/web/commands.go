@@ -58,7 +58,7 @@ func (s *Server) issueDeviceToken(r *http.Request) (string, error) {
 func (s *Server) buildNodeCommand(r *http.Request) (string, error) {
 	user := userFrom(r)
 
-	token, _, err := s.deployTokens.Create(r.Context(), "节点", user.ID)
+	token, _, err := s.deployTokens.Create(r.Context(), s.nextNodeName(r.Context()), user.ID)
 	if err != nil {
 		return "", err
 	}
