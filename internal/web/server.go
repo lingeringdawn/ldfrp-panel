@@ -197,6 +197,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/nodes/token", s.requireAdmin(s.nodeTokenCreate))
 	s.mux.HandleFunc("POST /admin/nodes/{id}/update", s.requireAdmin(s.nodeUpdate))
 	s.mux.HandleFunc("POST /admin/nodes/{id}/toggle", s.requireAdmin(s.nodeToggle))
+	s.mux.HandleFunc("POST /admin/nodes/{id}/rebind", s.requireAdmin(s.nodeRebind))
 	s.mux.HandleFunc("POST /admin/nodes/{id}/delete", s.requireAdmin(s.nodeDelete))
 
 	// 管理后台

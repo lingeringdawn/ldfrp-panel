@@ -168,6 +168,20 @@ func (r *Nodes) BumpConfigVersion(ctx context.Context, id int64) (int, error) {
 	return v, nil
 }
 
+// SetNodeKey 重置节点的长期密钥，返回需要交给节点的那份明文。
+//
+// 用途是「节点丢了本地 state」：机器重装、数据目录被误删、盘坏了。
+// 这种情况下节点既没有密钥、也没有可用的部署令牌（令牌是一次性的，
+// 早就用掉了），只能由控制台重新发一个。
+//
+// 明文只在这里出现一次，库里存的是哈希。
+func (r *Nodes) SetNodeKey(ctx context.Context, id int64, nodeKey string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE nodes SET node_key_hash = ? WHERE id = ?`, HashToken(nodeKey), id)
+
+	return err
+}
+
 // SetNodeSecret 更新节点的 frp token（用于节点与 frpc 之间的认证）。
 func (r *Nodes) SetNodeSecret(ctx context.Context, id int64, token string) error {
 	_, err := r.db.ExecContext(ctx,

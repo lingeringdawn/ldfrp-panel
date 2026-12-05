@@ -51,6 +51,49 @@ func popDeployCommand(w http.ResponseWriter, r *http.Request) string {
 	return string(raw)
 }
 
+// nodeRebindCookie 承载「节点重新绑定」时要粘贴的命令。
+//
+// 命令里含新密钥，和部署命令一样只在跳转后的页面上显示一次。
+// 单独用一个 cookie 而不是复用部署命令的：两者文案不同，
+// 混在一起会让页面上出现「部署命令」标题下写着重新绑定的步骤。
+const nodeRebindCookie = "ldfrp_rebind"
+
+// setRebindCommand 把重新绑定的命令放进 cookie。
+func setRebindCommand(w http.ResponseWriter, command string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     nodeRebindCookie,
+		Value:    base64.RawURLEncoding.EncodeToString([]byte(command)),
+		Path:     "/admin/nodes",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   300,
+	})
+}
+
+// popRebindCommand 取出并清除重新绑定的命令。
+func popRebindCommand(w http.ResponseWriter, r *http.Request) string {
+	c, err := r.Cookie(nodeRebindCookie)
+	if err != nil {
+		return ""
+	}
+
+	// 读到就删，刷新页面不会再显示一次
+	http.SetCookie(w, &http.Cookie{
+		Name:     nodeRebindCookie,
+		Value:    "",
+		Path:     "/admin/nodes",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+
+	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return ""
+	}
+
+	return string(raw)
+}
+
 // errText 是一个可直接当 error 用的字符串。
 //
 // 表单校验里大量需要「返回一句话作为错误」，用 errors.New 每次都要

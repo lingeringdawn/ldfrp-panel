@@ -54,6 +54,7 @@ func (s *Server) nodesPage(w http.ResponseWriter, r *http.Request) {
 
 	// 刚生成的部署命令只在生成的那一次显示
 	d["DeployCommand"] = popDeployCommand(w, r)
+	d["RebindCommand"] = popRebindCommand(w, r)
 	d["PanelURL"] = s.publicURL(r)
 
 	for k, v := range s.installPageData(r) {
