@@ -31,13 +31,22 @@ type entry struct {
 
 // 入口的监听地址。
 //
-// addrOf 把配置里的端口转成监听地址。
-//
-// 0 和负数都表示「不监听」：入口占哪个端口是用户配的，没配就不占，
-// 不能替他去占一个默认端口——那正是和别的服务抢端口的来源。
-func addrOf(port int) string {
-	if port <= 0 {
+// 默认 80/443，与「用户访问不带端口」的目标一致。
+// 部署时可以通过参数改成别的端口——目标机器上已经有服务占着
+// 标准端口时这是必须的。绑不上不影响 TCP/UDP 隧道。
+const (
+	defaultHTTPAddr  = ":80"
+	defaultHTTPSAddr = ":443"
+)
+
+// addrOf 按端口拼监听地址，0 或负数表示不启用。
+func addrOf(port int, def string) string {
+	if port < 0 {
 		return ""
+	}
+
+	if port == 0 {
+		return def
 	}
 
 	return fmt.Sprintf(":%d", port)
@@ -88,12 +97,12 @@ func (e *entry) start(ctx context.Context, frpsMgr *frps.Manager, cert *Certific
 		}
 	}
 
-	httpAddr := ""
-	httpsAddr := ""
+	httpAddr := ":80"
+	httpsAddr := ":443"
 
 	if spec != nil {
-		httpAddr = addrOf(spec.EntryHTTPPort)
-		httpsAddr = addrOf(spec.EntryHTTPSPort)
+		httpAddr = addrOf(spec.EntryHTTPPort, defaultHTTPAddr)
+		httpsAddr = addrOf(spec.EntryHTTPSPort, defaultHTTPSAddr)
 	}
 
 	gw, err := gateway.New(gateway.Options{

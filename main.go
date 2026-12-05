@@ -161,13 +161,13 @@ func run() error {
 	// 面板签证书时要判断域名归不归自己管：面板域名，加上各节点的隧道后缀
 	srv.SetHostSuffixes(func() []string { return srv.TunnelSuffixes(ctx) })
 
-	// 明文入口只按配置来：http_listen 填了才监听。
+	// 有域名时再补一个 80：让 http://域名 也能访问隧道、也能跳转到 HTTPS。
+	// 没域名时不加——那个 listen 本身就是 HTTP。
 	//
-	// 以前有域名就自动补一个 :80，等于替用户决定了要占哪个端口。机器上
-	// 80 常常已经有服务，占不到就只能放弃这个入口——配不配、配哪个端口，
-	// 交给配置文件里写。
-	if cfg.HTTPListen != "" {
-		logger.Info("明文入口", "addr", cfg.HTTPListen)
+	// 这一行要在启动本机节点之前：节点上报「入口实际能提供什么」时
+	// 会读这个值，读不到就记成 0，HTTP 隧道会被判成不支持。
+	if cfg.Domain != "" && cfg.HTTPListen == "" {
+		cfg.HTTPListen = ":80"
 	}
 
 	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/

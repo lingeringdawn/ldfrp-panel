@@ -99,7 +99,7 @@ func (s *Server) Start(ctx context.Context) error {
 		return nil
 	}
 
-	// 主入口：有证书就是 HTTPS，没有就是明文，两者都按 Host 分流
+	// 443：面板与隧道共用，按 Host 分流
 	if err := serve(s.cfg.Listen, s.tlsCfg != nil, s.entryHandler()); err != nil {
 		return err
 	}
