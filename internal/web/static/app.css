@@ -56,6 +56,17 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* hidden 属性必须真的生效。
+ *
+ * 浏览器自带的 [hidden] { display: none } 属于 UA 样式，优先级最低：
+ * 元素只要自己带了 .field { display: flex } 或 .row2 { display: grid }
+ * 这类规则就会把它盖掉，加了 hidden 照样显示。
+ *
+ * 隧道表单按类型切换字段用的正是 hidden，结果切换毫无效果——域名和
+ * 远程端口同时显示，HTTP 专属的路径路由和 Host 重写也一直挂着。
+ * 列表页里那些默认折叠的编辑行同样一直是展开的。 */
+[hidden] { display: none !important; }
+
 body {
     margin: 0;
     font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
