@@ -277,6 +277,14 @@ input:focus, select:focus, textarea:focus {
 }
 .table th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
 
+/* 定义列表里的行内编辑：平时收起来，点「修改」原地换成输入框 */
+dl.kv dd .inline-edit {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+dl.kv dd .inline-edit input {
+    flex: 1 1 200px; min-width: 0;
+}
+
 /* 可排序的表头。箭头用伪元素加在文字后面，不占布局宽度。 */
 .table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 .table th.sortable:hover { color: var(--text); }

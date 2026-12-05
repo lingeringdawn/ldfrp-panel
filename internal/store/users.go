@@ -191,6 +191,19 @@ func (r *Users) Create(ctx context.Context, u *User) (int64, error) {
 }
 
 // UpdatePassword 改密码。
+// SetEmail 更新账号邮箱，传 nil 表示清空。
+//
+// 邮箱只是资料，不参与登录（登录用用户名），也没有找回密码的入口，
+// 所以用户自己改不需要额外验证。但 users.email 上有唯一约束，
+// 冲突要由调用方先查再改。
+func (r *Users) SetEmail(ctx context.Context, id int64, email *string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET email = ?, updated_at = ? WHERE id = ?`,
+		email, Now(), id)
+
+	return err
+}
+
 func (r *Users) UpdatePassword(ctx context.Context, id int64, hash string) error {
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`,

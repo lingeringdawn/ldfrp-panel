@@ -4,7 +4,20 @@
 
   <dl class="kv">
     <dt>账号</dt><dd>{{.Profile.Username}}</dd>
-    <dt>邮箱</dt><dd>{{if .Profile.Email}}{{.Profile.Email}}{{else}}<span class="muted">未设置</span>{{end}}</dd>
+    <dt>邮箱</dt>
+    <dd>
+      <span id="email-view">
+        {{if .Profile.Email}}{{.Profile.Email}}{{else}}<span class="muted">未设置</span>{{end}}
+        <button class="btn ghost sm" type="button" onclick="ldEditEmail(true)">修改</button>
+      </span>
+      <form method="post" action="/profile/email" class="inline-edit" id="email-edit" hidden>
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <input name="email" type="email" maxlength="191" placeholder="you@example.com"
+               value="{{if .Profile.Email}}{{.Profile.Email}}{{end}}">
+        <button class="btn primary sm" type="submit">保存</button>
+        <button class="btn ghost sm" type="button" onclick="ldEditEmail(false)">取消</button>
+      </form>
+    </dd>
     <dt>用户组</dt><dd>{{.Group}}</dd>
     <dt>状态</dt>
     <dd>
@@ -45,4 +58,22 @@
     <button class="btn primary" type="submit">保存</button>
   </form>
 </section>
+
+<script>
+// 邮箱改成可点击编辑：点「修改」把显示切成输入框，保存或取消再切回来。
+// 没有脚本时表单只是收起来，功能本身仍是一张普通表单。
+function ldEditEmail(show) {
+    var view = document.getElementById('email-view');
+    var edit = document.getElementById('email-edit');
+    if (!view || !edit) return;
+
+    view.hidden = show;
+    edit.hidden = !show;
+
+    if (show) {
+        var input = edit.querySelector('input[name="email"]');
+        if (input) { input.focus(); input.select(); }
+    }
+}
+</script>
 {{end}}
