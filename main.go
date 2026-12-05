@@ -127,17 +127,7 @@ func run() error {
 		cfg.Domain = settings.Get("site.domain")
 	}
 
-	// 监听端口定在最后：有域名就该收在 443，没有则由系统分配一个。
-	//
-	// 放到这里是因为域名可能刚从上一步补上，之前判断时还不知道。
-	// 显式配了 listen 就尊重配置，不再改动。
-	if cfg.Listen == "" {
-		if cfg.Domain != "" {
-			cfg.Listen = ":443"
-		} else {
-			cfg.Listen = ":0"
-		}
-	}
+	// 监听端口延后到证书就绪再定（见下方 setupCert 之后），这里只补域名。
 
 	groups := store.NewGroups(db)
 
@@ -180,14 +170,7 @@ func run() error {
 	// 面板签证书时要判断域名归不归自己管：面板域名，加上各节点的隧道后缀
 	srv.SetHostSuffixes(func() []string { return srv.TunnelSuffixes(ctx) })
 
-	// 有域名时再补一个 80：让 http://域名 也能访问隧道、也能跳转到 HTTPS。
-	// 没域名时不加——那个 listen 本身就是 HTTP。
-	//
-	// 这一行要在启动本机节点之前：节点上报「入口实际能提供什么」时
-	// 会读这个值，读不到就记成 0，HTTP 隧道会被判成不支持。
-	if cfg.Domain != "" && cfg.HTTPListen == "" {
-		cfg.HTTPListen = ":80"
-	}
+
 
 	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/
 	srv.SetPanelCerts(web.NewPanelCerts(cfg.PanelCertDir(), cfg.Domain, cfg.ACMEEmail, cfg.ACMEURL()))
@@ -206,6 +189,30 @@ func run() error {
 	certCfg, err := setupCert(ctx, cfg, srv, logger)
 	if err != nil {
 		return err
+	}
+
+	// 现在才知道该听哪个端口。
+	//
+	// 有证书就收在 443，那张证书绑的就是这个域名，换个端口没意义。
+	// 没证书时 443 上只能跑明文，浏览器访问 https 会握手失败——所以
+	// 有域名时退到 80，让 http://域名 直接能用。
+	//
+	// 显式配了 listen 就尊重配置，这里只在留空时兜底。
+	if cfg.Listen == "" {
+		switch {
+		case cfg.Domain != "" && certCfg != nil:
+			cfg.Listen = ":443"
+		case cfg.Domain != "":
+			cfg.Listen = ":80"
+		default:
+			cfg.Listen = ":0"
+		}
+	}
+
+	// 有证书时另外补一个 80：http 要能进来，跳到 https 或交给隧道。
+	// 没证书时 listen 本身就是 80，再补就撞了。
+	if cfg.Domain != "" && certCfg != nil && cfg.HTTPListen == "" {
+		cfg.HTTPListen = ":80"
 	}
 
 	switch {

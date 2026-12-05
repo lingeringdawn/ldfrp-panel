@@ -401,7 +401,10 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 // 走 http，这一点要如实说，否则用户会照着 https 去开然后握手失败。
 func (s *Server) entryAfterRestart(domain string) string {
 	scheme := "http"
-	if s.TLSEnabled() {
+
+	// 只看当前进程有没有启用 TLS 会漏一种情况：证书刚签发、还没重启。
+	// 那时重启后就会加载它，提示该说 https。
+	if s.TLSEnabled() || (s.panelCerts != nil && s.panelCerts.Has()) {
 		scheme = "https"
 	}
 
