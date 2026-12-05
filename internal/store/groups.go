@@ -13,8 +13,7 @@ type Group struct {
 	TunnelLimit    int
 	DeviceLimit    int
 	TrafficLimitMB int64
-	InboundKbps    int
-	OutboundKbps   int
+	BandwidthKbps  int
 	Level          int
 	PortMin        int
 	PortMax        int
@@ -28,8 +27,7 @@ type GroupQuota struct {
 	TunnelLimit    int
 	DeviceLimit    int
 	TrafficLimitMB int64
-	InboundKbps    int
-	OutboundKbps   int
+	BandwidthKbps  int
 }
 
 // Groups 是 groups 表的仓储。
@@ -41,7 +39,7 @@ type Groups struct {
 func NewGroups(db *DB) *Groups { return &Groups{db: db} }
 
 const groupColumns = `id, name, display_name, tunnel_limit, device_limit,
-	traffic_limit_mb, inbound_kbps, outbound_kbps, level, port_min, port_max,
+	traffic_limit_mb, bandwidth_kbps, level, port_min, port_max,
 	port_mode, is_admin, created_at`
 
 func scanGroup(row interface{ Scan(...any) error }) (*Group, error) {
@@ -52,7 +50,7 @@ func scanGroup(row interface{ Scan(...any) error }) (*Group, error) {
 
 	err := row.Scan(
 		&g.ID, &g.Name, &g.DisplayName, &g.TunnelLimit, &g.DeviceLimit,
-		&g.TrafficLimitMB, &g.InboundKbps, &g.OutboundKbps, &g.Level,
+		&g.TrafficLimitMB, &g.BandwidthKbps, &g.Level,
 		&g.PortMin, &g.PortMax, &g.PortMode, &isAdmin, &g.CreatedAt,
 	)
 	if err != nil {
@@ -104,8 +102,7 @@ func (r *Groups) Quota(ctx context.Context, name string) (GroupQuota, error) {
 		TunnelLimit:    g.TunnelLimit,
 		DeviceLimit:    g.DeviceLimit,
 		TrafficLimitMB: g.TrafficLimitMB,
-		InboundKbps:    g.InboundKbps,
-		OutboundKbps:   g.OutboundKbps,
+		BandwidthKbps:  g.BandwidthKbps,
 	}, nil
 }
 
@@ -161,12 +158,12 @@ func (r *Groups) Create(ctx context.Context, g *Group) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO groups (
 			name, display_name, tunnel_limit, device_limit, traffic_limit_mb,
-			inbound_kbps, outbound_kbps, level, port_min, port_max, port_mode,
+			bandwidth_kbps, level, port_min, port_max, port_mode,
 			is_admin, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		g.Name, g.DisplayName, g.TunnelLimit, g.DeviceLimit, g.TrafficLimitMB,
-		g.InboundKbps, g.OutboundKbps, g.Level, g.PortMin, g.PortMax, g.PortMode,
+		g.BandwidthKbps, g.Level, g.PortMin, g.PortMax, g.PortMode,
 		isAdmin, Now(),
 	)
 	if err != nil {
@@ -188,12 +185,12 @@ func (r *Groups) Update(ctx context.Context, g *Group) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE groups
 		SET display_name = ?, tunnel_limit = ?, device_limit = ?, traffic_limit_mb = ?,
-		    inbound_kbps = ?, outbound_kbps = ?, level = ?, port_min = ?, port_max = ?,
+		    bandwidth_kbps = ?, level = ?, port_min = ?, port_max = ?,
 		    port_mode = ?, is_admin = ?
 		WHERE name = ?
 	`,
 		g.DisplayName, g.TunnelLimit, g.DeviceLimit, g.TrafficLimitMB,
-		g.InboundKbps, g.OutboundKbps, g.Level, g.PortMin, g.PortMax,
+		g.BandwidthKbps, g.Level, g.PortMin, g.PortMax,
 		g.PortMode, isAdmin, g.Name)
 
 	return err
@@ -229,7 +226,7 @@ func (r *Groups) EnsureDefaults(ctx context.Context) error {
 		if _, err := r.db.ExecContext(ctx, `
 			INSERT INTO groups (
 				name, display_name, tunnel_limit, device_limit, traffic_limit_mb,
-				inbound_kbps, outbound_kbps, level, port_min, port_max, port_mode,
+				bandwidth_kbps, level, port_min, port_max, port_mode,
 				is_admin, created_at
 			) VALUES (?, ?, ?, ?, ?, 1024, 1024, ?, 0, 0, 'random', ?, ?)
 			ON CONFLICT (name) DO NOTHING

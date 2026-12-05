@@ -170,8 +170,7 @@ func (s *Server) registerSubmit(w http.ResponseWriter, r *http.Request) {
 		Status:         status,
 		TrafficLimitMB: quota.TrafficLimitMB,
 		TunnelLimit:    quota.TunnelLimit,
-		InboundKbps:    quota.InboundKbps,
-		OutboundKbps:   quota.OutboundKbps,
+		BandwidthKbps:  quota.BandwidthKbps,
 		FrpUser:        "u_" + username,
 	}
 

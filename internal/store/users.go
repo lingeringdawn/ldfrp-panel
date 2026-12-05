@@ -22,8 +22,7 @@ type User struct {
 	TrafficUsedBytes int64
 	TrafficUsedMB    int64
 	TunnelLimit      int
-	InboundKbps      int
-	OutboundKbps     int
+	BandwidthKbps    int
 	FrpUser          string
 	SSOSub           *string
 	SSOLogin         *string
@@ -79,7 +78,7 @@ type Users struct {
 func NewUsers(db *DB) *Users { return &Users{db: db} }
 
 const userColumns = `id, username, email, password_hash, group_name, status,
-	traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, inbound_kbps, outbound_kbps,
+	traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, bandwidth_kbps,
 	frp_user, sso_sub, sso_login, last_login_at, created_at, updated_at`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
@@ -87,7 +86,7 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 
 	err := row.Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.GroupName, &u.Status,
-		&u.TrafficLimitMB, &u.TrafficUsedMB, &u.TrafficUsedBytes, &u.TunnelLimit, &u.InboundKbps, &u.OutboundKbps,
+		&u.TrafficLimitMB, &u.TrafficUsedMB, &u.TrafficUsedBytes, &u.TunnelLimit, &u.BandwidthKbps,
 		&u.FrpUser, &u.SSOSub, &u.SSOLogin, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
@@ -176,12 +175,12 @@ func (r *Users) Create(ctx context.Context, u *User) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO users (
 			username, email, password_hash, group_name, status,
-			traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, inbound_kbps, outbound_kbps,
+			traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, bandwidth_kbps,
 			frp_user, sso_sub, sso_login, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		u.Username, u.Email, u.PasswordHash, u.GroupName, u.Status,
-		u.TrafficLimitMB, u.TrafficUsedMB, u.TrafficUsedBytes, u.TunnelLimit, u.InboundKbps, u.OutboundKbps,
+		u.TrafficLimitMB, u.TrafficUsedMB, u.TrafficUsedBytes, u.TunnelLimit, u.BandwidthKbps,
 		u.FrpUser, u.SSOSub, u.SSOLogin, now, now,
 	)
 	if err != nil {
@@ -286,10 +285,10 @@ func (r *Users) ApplyGroupQuota(ctx context.Context, id int64, groupName string,
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE users
 		SET group_name = ?, tunnel_limit = ?, traffic_limit_mb = ?,
-		    inbound_kbps = ?, outbound_kbps = ?, updated_at = ?
+		    bandwidth_kbps = ?, updated_at = ?
 		WHERE id = ?
 	`, groupName, quota.TunnelLimit, quota.TrafficLimitMB,
-		quota.InboundKbps, quota.OutboundKbps, Now(), id)
+		quota.BandwidthKbps, Now(), id)
 
 	return err
 }

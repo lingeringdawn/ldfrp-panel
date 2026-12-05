@@ -243,8 +243,7 @@ func (s *Server) adminGroupSave(w http.ResponseWriter, r *http.Request) {
 		TunnelLimit:    atoiOr(r.PostFormValue("tunnel_limit"), 5),
 		DeviceLimit:    atoiOr(r.PostFormValue("device_limit"), 3),
 		TrafficLimitMB: int64(atoiOr(r.PostFormValue("traffic_limit_mb"), 1024)),
-		InboundKbps:    atoiOr(r.PostFormValue("inbound_kbps"), 0),
-		OutboundKbps:   atoiOr(r.PostFormValue("outbound_kbps"), 0),
+		BandwidthKbps:  atoiOr(r.PostFormValue("bandwidth_kbps"), 0),
 		Level:          atoiOr(r.PostFormValue("level"), 10),
 	}
 

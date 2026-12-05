@@ -275,7 +275,7 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 			Compression: t.UseCompression,
 
 			// 限速跟着账号配额走：改了配额，下次心跳就生效
-			BandwidthLimit: bandwidthQuantity(user.OutboundKbps),
+			BandwidthLimit: bandwidthQuantity(user.BandwidthKbps),
 		})
 	}
 
