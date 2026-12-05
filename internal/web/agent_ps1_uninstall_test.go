@@ -57,6 +57,12 @@ func TestAgentPS1HasUninstallEntry(t *testing.T) {
 		t.Error("批处理首行需要 chcp 65001，否则 UTF-8 中文在 cmd 里是乱码")
 	}
 
+	// 模板里的换行是 LF，cmd 解析 LF 批处理会把行尾算进命令里。
+	// 写入前必须转成 CRLF。
+	if !strings.Contains(body, "-join $crlf") {
+		t.Error("批处理写入前需要把 LF 换成 CRLF")
+	}
+
 	// 卸载分支要一并清掉注册表项，否则「设置 → 应用」里会留下空条目
 	if !strings.Contains(body, `Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LDFRP-Agent"`) {
 		t.Error("卸载分支没有清理注册表项")

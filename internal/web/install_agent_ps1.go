@@ -196,7 +196,14 @@ rem 交给独立进程删除本脚本所在目录，否则删不掉自身
 start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q ""%LOCALAPPDATA%\ldfrp-uninstall"""
 "@
 
-# 无 BOM 的 UTF-8 写入，批处理首行用 chcp 65001 切到对应代码页。
+# 写入批处理前统一成 CRLF。
+#
+# 脚本模板里的换行是 LF，cmd 解析 LF 时会把行尾字符算进命令里：
+# 中文行报「'xxx' is not recognized」，累及后面的删除步骤。
+$crlf  = [string][char]13 + [string][char]10
+$batch = ($batch -split "\r?\n") -join $crlf
+
+# 无 BOM 的 UTF-8，配合首行的 chcp 65001。
 #
 # 不能用 -Encoding Default：Windows PowerShell 5.1 下是 ANSI，
 # PowerShell 7 下却是 UTF-8，同一个脚本在两种环境里写出不同编码。
