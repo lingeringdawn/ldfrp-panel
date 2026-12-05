@@ -102,7 +102,7 @@ data_dir = '$DATA_DIR'
 domain = ''
 
 # 证书到期提醒的接收邮箱，可以留空
-acme_email = '$EMAIL'
+acme_email = ''
 
 # 用 Let's Encrypt 的测试环境。调试证书流程时打开，避免占用正式配额
 acme_staging = false
@@ -184,7 +184,7 @@ echo ""
 #
 # 只看本次服务启动之后的日志：这台机器上可能装过、重装过，
 # 按行数取会抓到上一次的密码，照着登是登不进去的。
-if [ -z "$ADMIN_PASSWORD" ] && [ -d /run/systemd/system ]; then
+if [ -d /run/systemd/system ]; then
     SINCE=$(systemctl show -p ExecMainStartTimestamp --value ldfrpd 2>/dev/null || true)
 
     if [ -n "$SINCE" ]; then
@@ -193,7 +193,7 @@ if [ -z "$ADMIN_PASSWORD" ] && [ -d /run/systemd/system ]; then
         PASS=$(journalctl -u ldfrpd --no-pager -n 40 2>/dev/null | sed -n 's/.*密码：\(.*\)/\1/p' | head -1 || true)
     fi
     if [ -n "$PASS" ]; then
-        echo "  管理员账号  $ADMIN_USER"
+        echo "  管理员账号  admin"
         echo "  初始密码    $PASS"
         echo ""
         echo "  请登录后立即修改密码。"
