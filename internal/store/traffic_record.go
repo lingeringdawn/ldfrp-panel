@@ -110,15 +110,22 @@ func (r *TrafficRecorder) delta(
 		lastIn, lastOut = 0, 0
 	}
 
+	// 负增量有两种来源，这里区分不了：
+	//
+	//   1. frps 重启，当天的累计归零
+	//   2. 一条活跃连接刚断开、frp 还没把它的字节数补进累计，
+	//      而节点的 ss 采样里它已经消失了（两者之间的窗口）
+	//
+	// 统一按 0 处理：最坏情况是漏掉一个采样周期的量，但绝不会重复计算。
+	// 若按「当前值即增量」处理，第 2 种情况会把整条隧道的累计再加一遍。
 	deltaIn := s.BytesIn - lastIn
 	if deltaIn < 0 {
-		// frps 重启过，累计归零：当前值就是增量
-		deltaIn = s.BytesIn
+		deltaIn = 0
 	}
 
 	deltaOut := s.BytesOut - lastOut
 	if deltaOut < 0 {
-		deltaOut = s.BytesOut
+		deltaOut = 0
 	}
 
 	_, err = tx.ExecContext(ctx, `

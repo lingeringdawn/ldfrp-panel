@@ -21,6 +21,13 @@ type ProxyStats struct {
 	TodayTrafficIn  int64  `json:"todayTrafficIn"`
 	TodayTrafficOut int64  `json:"todayTrafficOut"`
 	CurConns        int64  `json:"curConns"`
+
+	// Conf 是这条代理的配置。TCP/UDP 代理带 remotePort，HTTP/HTTPS 不带
+	// （它们靠域名区分），所以 remotePort > 0 就足以判断该不该去本机
+	// socket 上找这条隧道的活跃连接。
+	Conf struct {
+		RemotePort int `json:"remotePort"`
+	} `json:"conf"`
 }
 
 // proxyListResponse 是 /api/proxy/{type} 的应答。

@@ -375,14 +375,31 @@ func collectTraffic(ctx context.Context, mgr *frps.Manager, log *slog.Logger) []
 		return nil
 	}
 
+	// frp 的累计只包含已经关闭的连接。长连接一直不断，那部分字节还挂在
+	// 本机 socket 上（见 socket_traffic.go），这里补进来才是完整用量。
+	//
+	// 两个来源不重叠：连接活着时只在 ss 里，关闭那一刻转移到 frp 里。
+	active := sampleActiveBytes()
+
 	out := make([]ProxyTraffic, 0, len(stats))
 
 	for _, s := range stats {
+		inBytes, outBytes := s.TodayTrafficIn, s.TodayTrafficOut
+
+		// 只有 TCP/UDP 有独立端口；HTTP/HTTPS 靠域名区分，本来就在
+		// 每个请求结束时结算，不需要补。
+		if s.Conf.RemotePort > 0 {
+			if b, ok := active[s.Conf.RemotePort]; ok {
+				inBytes += b.In
+				outBytes += b.Out
+			}
+		}
+
 		out = append(out, ProxyTraffic{
 			Name:     s.Name,
 			FrpUser:  s.User,
-			BytesIn:  s.TodayTrafficIn,
-			BytesOut: s.TodayTrafficOut,
+			BytesIn:  inBytes,
+			BytesOut: outBytes,
 		})
 	}
 
