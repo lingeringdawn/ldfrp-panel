@@ -65,15 +65,58 @@ done
 
 say() { echo "==> $*"; }
 
-# 控制台默认留在 8443，不抢 80 / 443。
-#
-# 那两个端口留给本机节点：隧道入口要占 443，证书校验的 HTTP-01 也要走
-# 80。面板配了域名时，校验请求由节点入口代答（见 SetACMEHTTP），
-# 面板自己不需要监听这两个端口。
-
 if [ "$(id -u)" != "0" ]; then
     echo "需要 root 权限：curl ... | sudo sh -s -- ..." >&2
     exit 1
+fi
+
+# ---- 是不是已经装过 ----
+#
+# 装过的话跳过下载和服务注册，但引导照走：那几个参数就是启动参数，
+# 想改域名不该逼人先卸一遍。
+INSTALLED=0
+
+if [ -x "$BIN_PATH" ] && [ -f "$CONF_PATH" ]; then
+    INSTALLED=1
+fi
+
+conf_value() {
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*$/\1/p" "$CONF_PATH" 2>/dev/null | head -1
+}
+
+# 已装过：用现有配置当默认值，一路回车就等于不改
+if [ "$INSTALLED" = "1" ]; then
+    [ -n "$LISTEN" ] || LISTEN=$(conf_value listen)
+    [ -n "$DOMAIN" ] || DOMAIN=$(conf_value domain)
+    [ -n "$EMAIL" ]  || EMAIL=$(conf_value acme_email)
+fi
+
+# ---- 引导 ----
+#
+# 脚本通常是 curl | sh 跑起来的，标准输入接的是管道，读不到终端。
+# 直接从 /dev/tty 读；没有终端（配置管理工具推送）就用参数或现有值。
+ask_tty() {
+    printf '%s' "$1" > /dev/tty
+    read -r "$2" < /dev/tty || :
+}
+
+if [ -r /dev/tty ]; then
+    printf '\n' > /dev/tty
+
+    if [ "$INSTALLED" = "1" ]; then
+        printf '这台机器已经装过面板。下面是当前的启动参数，直接回车保持不变。\n\n' > /dev/tty
+    fi
+
+    ask_tty "面板域名（留空只用 HTTP）[$DOMAIN]: " ANSWER
+    [ -n "$ANSWER" ] && DOMAIN=$ANSWER
+
+    if [ -n "$DOMAIN" ]; then
+        ask_tty "证书邮箱（可留空）[$EMAIL]: " ANSWER
+        [ -n "$ANSWER" ] && EMAIL=$ANSWER
+    fi
+
+    DOMAIN=$(printf '%s' "$DOMAIN" | tr -d '[:space:]')
+    EMAIL=$(printf '%s' "$EMAIL" | tr -d '[:space:]')
 fi
 
 # 管理员账号只在首次启动时用得上，拼进 ExecStart 即可；
@@ -105,6 +148,11 @@ say "系统 $OS/$ARCH，版本 $VERSION"
 
 # ---- 下载 ----
 #
+# 已经装过就跳过：这一步只在你第一次落地或者要换版本时才有意义。
+if [ "$INSTALLED" = "1" ] && [ "$VERSION" = "latest" ]; then
+    say "已安装 $BIN_PATH，跳过下载"
+else
+#
 # VERSION 为 latest 时走 GitHub 的 latest 通道，不用先知道版本号。
 if [ "$VERSION" = "latest" ]; then
     URL=$(echo "$SOURCE" | sed "s|/download/v{version}|/latest/download|g; s|{os}|$OS|g; s|{arch}|$ARCH|g")
@@ -134,12 +182,32 @@ fi
 
 install -m 0755 "$TMP" "$BIN_PATH"
 say "已安装 $BIN_PATH"
+fi
 
 # ---- 配置 ----
 mkdir -p "$DATA_DIR" "$(dirname "$CONF_PATH")"
 
 if [ -f "$CONF_PATH" ]; then
-    say "配置文件已存在，保留：$CONF_PATH"
+    # 已经有一份配置：只改引导问到的几项，其余保留原样
+    #
+    # 整份重写会连带冲掉手工调过的其他项（端口段、镜像地址等），
+    # 那些不该因为重跑一次安装脚本就丢。
+    update_conf() {
+        key=$1
+        value=$2
+
+        if grep -q "^[[:space:]]*$key[[:space:]]*=" "$CONF_PATH"; then
+            sed -i "s|^[[:space:]]*$key[[:space:]]*=.*|$key = '$value'|" "$CONF_PATH"
+        else
+            printf "\n%s = '%s'\n" "$key" "$value" >> "$CONF_PATH"
+        fi
+    }
+
+    update_conf listen "$LISTEN"
+    update_conf domain "$DOMAIN"
+    update_conf acme_email "$EMAIL"
+
+    say "已更新 $CONF_PATH"
 else
     cat > "$CONF_PATH" <<EOF
 # LDFRP 配置文件
@@ -153,9 +221,8 @@ listen = '$LISTEN'
 # 数据目录，数据库和隧道证书都在这里
 data_dir = '$DATA_DIR'
 
-# 面板的访问域名。填了会自动申请证书并改用 HTTPS；
-# 留空只提供 HTTP。填之前先把域名的 A 记录指向这台机器，并放行 80 端口
-# —— 申请证书时 Let's Encrypt 要从外部访问这个域名。
+# 面板的访问域名。有域名才能提供 HTTPS：证书在面板「设置」页申请，
+# 走 DNS 验证，签发后重启生效。留空只提供 HTTP。
 domain = '$DOMAIN'
 
 # 证书到期提醒的接收邮箱，可以留空
@@ -189,10 +256,15 @@ fi
 
 # ---- 服务 ----
 if [ -d /run/systemd/system ]; then
-    say "注册 systemd 服务"
+    if [ -f /etc/systemd/system/ldfrpd.service ]; then
+        say "服务已注册，按新参数重启"
+    else
+        say "注册 systemd 服务"
+    fi
 
     # 1024 以下的端口要特权。给能力而不是给 root：
     # 面板本身不需要写系统目录，跑成 root 只会扩大误伤的半径。
+    if [ ! -f /etc/systemd/system/ldfrpd.service ]; then
     cat > /etc/systemd/system/ldfrpd.service <<EOF
 [Unit]
 Description=LDFRP Panel
@@ -212,6 +284,7 @@ NoNewPrivileges=true
 [Install]
 WantedBy=multi-user.target
 EOF
+    fi
 
     systemctl daemon-reload
     systemctl enable ldfrpd >/dev/null 2>&1 || true
