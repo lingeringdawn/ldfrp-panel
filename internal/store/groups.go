@@ -228,7 +228,7 @@ func (r *Groups) EnsureDefaults(ctx context.Context) error {
 				name, display_name, tunnel_limit, device_limit, traffic_limit_mb,
 				bandwidth_kbps, level, port_min, port_max, port_mode,
 				is_admin, created_at
-			) VALUES (?, ?, ?, ?, ?, 1024, 1024, ?, 0, 0, 'random', ?, ?)
+			) VALUES (?, ?, ?, ?, ?, 1024, ?, 0, 0, 'random', ?, ?)
 			ON CONFLICT (name) DO NOTHING
 		`, row.name, row.display, row.tunnelLimit, row.deviceLimit,
 			row.trafficMB, row.level, row.isAdmin, now); err != nil {
