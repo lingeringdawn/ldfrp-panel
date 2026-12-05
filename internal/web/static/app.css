@@ -681,3 +681,13 @@ pre.cmd:hover { border-color: var(--accent, #3b82f6); }
 .table.nested td:first-child { padding-left: 16px; }
 /* 从证书操作的跳转回来时，区块别顶到导航下面 */
 .card[id] { scroll-margin-top: 72px; }
+/* 重启面板：和保存按钮分开，避免误点 */
+.restart-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line, #e5e7eb);
+}

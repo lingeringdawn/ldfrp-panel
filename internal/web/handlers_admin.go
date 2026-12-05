@@ -1,6 +1,8 @@
 package web
 
 import (
+	"os"
+	"time"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -339,6 +341,7 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 	// 只接受白名单键，避免表单里塞入任意设置项
 	allowed := []string{
 		"site.name",
+		"site.domain",
 		"site.timezone",
 		"registration.enabled",
 		"registration.need_approval",
@@ -372,11 +375,68 @@ func (s *Server) adminSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if err := s.settings.SetMany(r.Context(), values); err != nil {
 		s.log.Error("保存设置失败", "err", err)
 		setFlash(w, flashErr, "保存失败")
+
+		s.renderAfter(w, r, "/admin/settings")
+
+		return
+	}
+
+	// 域名改了就点明重启后从哪进——不提醒的话，用户重启完还在敲旧地址。
+	if domain, changed := values["site.domain"]; changed && domain != s.cfg.Domain {
+		if domain == "" {
+			setFlash(w, flashOK, "设置已保存。重启后按日志里的地址访问")
+		} else {
+			setFlash(w, flashOK, "设置已保存。重启后打开 "+s.entryAfterRestart(domain))
+		}
 	} else {
 		setFlash(w, flashOK, "设置已保存")
 	}
 
 	s.renderAfter(w, r, "/admin/settings")
+}
+
+// entryAfterRestart 描述重启之后的访问入口。
+//
+// 有域名时端口会收到 443（或 80），地址里不写端口；证书还没签发就只能
+// 走 http，这一点要如实说，否则用户会照着 https 去开然后握手失败。
+func (s *Server) entryAfterRestart(domain string) string {
+	scheme := "http"
+	if s.TLSEnabled() {
+		scheme = "https"
+	}
+
+	return scheme + "://" + domain
+}
+
+// adminRestart 重启面板进程。
+//
+// 这里是让进程自己退出：systemd 的 Restart=always 会把它拉起来，新进程
+// 重新读配置和设置。不调 systemctl 是因为面板没有那个权限，也不需要。
+func (s *Server) adminRestart(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || !s.verifyCSRF(r) {
+		http.Error(w, "表单已过期", http.StatusForbidden)
+
+		return
+	}
+
+	domain := s.settings.Get("site.domain")
+	if domain == "" {
+		domain = s.cfg.Domain
+	}
+
+	if domain != "" {
+		setFlash(w, flashOK, "正在重启，稍后打开 "+s.entryAfterRestart(domain))
+	} else {
+		setFlash(w, flashOK, "正在重启，稍后按日志里的地址访问")
+	}
+
+	s.renderAfter(w, r, "/admin/settings")
+
+	// 先把响应发出去再退出，不然浏览器只会看到一个断开的连接
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		os.Exit(0)
+	}()
 }
 
 // adminUserDelete 删除一个用户。

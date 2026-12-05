@@ -120,6 +120,25 @@ func run() error {
 		}
 	}
 
+	// 面板域名可以在界面里改，配置文件没写就取数据库里那份。
+	//
+	// 配置文件优先：写了就按写的来，方便用配置管理工具统一部署。
+	if cfg.Domain == "" {
+		cfg.Domain = settings.Get("site.domain")
+	}
+
+	// 监听端口定在最后：有域名就该收在 443，没有则由系统分配一个。
+	//
+	// 放到这里是因为域名可能刚从上一步补上，之前判断时还不知道。
+	// 显式配了 listen 就尊重配置，不再改动。
+	if cfg.Listen == "" {
+		if cfg.Domain != "" {
+			cfg.Listen = ":443"
+		} else {
+			cfg.Listen = ":0"
+		}
+	}
+
 	groups := store.NewGroups(db)
 
 	if err := groups.EnsureDefaults(ctx); err != nil {

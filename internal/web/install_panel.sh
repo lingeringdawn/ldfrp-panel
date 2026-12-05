@@ -5,9 +5,9 @@ set -eu
 #
 # 部署者这样用它：
 #
-#   curl -fsSL https://github.com/lingeringdawn/ldfrp-panel/releases/latest/download/install-panel.sh | sudo sh -s -- --domain=panel.example.com
+#   curl -fsSL https://github.com/lingeringdawn/ldfrp-panel/releases/latest/download/install-panel.sh | sudo sh
 #
-# 默认装最新版；要指定版本用 --version=x.y.z。
+# 不带参数。装完是 HTTP，域名、证书、监听地址都在面板里配。
 #
 # 这个文件同时被服务端的 /install-panel.sh 端点引用（go:embed），
 # 所以只有一份，改这里就够。
@@ -15,53 +15,9 @@ set -eu
 VERSION="latest"
 SOURCE="https://github.com/lingeringdawn/ldfrp-panel/releases/download/v{version}/ldfrpd-{os}-{arch}"
 
-LISTEN=""
-DOMAIN=""
-EMAIL=""
 DATA_DIR="/var/lib/ldfrp"
 BIN_PATH="/usr/local/bin/ldfrpd"
 CONF_PATH="/etc/ldfrp/ldfrpd.toml"
-ADMIN_USER="admin"
-ADMIN_PASSWORD=""
-
-usage() {
-    cat <<'EOF'
-用法：install-panel.sh [选项]
-
-  --version VER        要安装的版本（默认 latest）
-  --listen ADDR        控制台监听地址（默认：有域名 443，没域名由系统分配）
-  --domain DOMAIN      面板域名；公网访问要配，不配只提供 HTTP
-  --email EMAIL        ACME 邮箱，可留空
-  --data DIR           数据目录（默认 /var/lib/ldfrp）
-  --admin-user NAME    管理员账号名（默认 admin）
-  --admin-password PWD 管理员初始密码，不填则首次启动随机生成
-  -h, --help           显示这段说明
-
-参数写成 --name=value 或 --name value 都可以。
-EOF
-}
-
-# 两种写法都认：节点安装脚本用的是等号形式，同一个项目里不该有两种。
-while [ $# -gt 0 ]; do
-    case "$1" in
-        --version=*)         VERSION="${1#*=}"; shift ;;
-        --version)           VERSION="$2"; shift 2 ;;
-        --listen=*)          LISTEN="${1#*=}"; shift ;;
-        --listen)            LISTEN="$2"; shift 2 ;;
-        --domain=*)          DOMAIN="${1#*=}"; shift ;;
-        --domain)            DOMAIN="$2"; shift 2 ;;
-        --email=*)           EMAIL="${1#*=}"; shift ;;
-        --email)             EMAIL="$2"; shift 2 ;;
-        --data=*)            DATA_DIR="${1#*=}"; shift ;;
-        --data)              DATA_DIR="$2"; shift 2 ;;
-        --admin-user=*)      ADMIN_USER="${1#*=}"; shift ;;
-        --admin-user)        ADMIN_USER="$2"; shift 2 ;;
-        --admin-password=*)  ADMIN_PASSWORD="${1#*=}"; shift ;;
-        --admin-password)    ADMIN_PASSWORD="$2"; shift 2 ;;
-        -h|--help)           usage; exit 0 ;;
-        *)                   echo "未知参数：$1" >&2; usage; exit 1 ;;
-    esac
-done
 
 say() { echo "==> $*"; }
 
@@ -76,17 +32,6 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
-# 管理员账号只在首次启动时用得上，拼进 ExecStart 即可；
-# 之后改密码走面板，改账号名要直接改配置。
-ADMIN_ARGS=""
-
-if [ "$ADMIN_USER" != "admin" ]; then
-    ADMIN_ARGS="--admin-user=$ADMIN_USER"
-fi
-
-if [ -n "$ADMIN_PASSWORD" ]; then
-    ADMIN_ARGS="$ADMIN_ARGS --admin-password=$ADMIN_PASSWORD"
-fi
 
 OS=$(uname -s | tr 'A-Z' 'a-z')
 case "$(uname -m)" in
@@ -146,17 +91,15 @@ else
 #
 # 改完需要重启服务：systemctl restart ldfrpd
 
-# 控制台监听地址
-# 留空表示：配了域名走 443，没配域名由系统分配一个并记住
-listen = '$LISTEN'
+# 控制台监听地址。留空表示：有域名走 443，没有则由系统分配一个并记住
+listen = ''
 
 # 数据目录，数据库和隧道证书都在这里
 data_dir = '$DATA_DIR'
 
-# 面板的访问域名。填了会自动申请证书并改用 HTTPS；
-# 留空只提供 HTTP。填之前先把域名的 A 记录指向这台机器，并放行 80 端口
-# —— 申请证书时 Let's Encrypt 要从外部访问这个域名。
-domain = '$DOMAIN'
+# 面板的访问域名。留空表示只用 HTTP，登录后可以在「设置」页填。
+# 填了之后重启会走 443；证书同样在「设置」页申请。
+domain = ''
 
 # 证书到期提醒的接收邮箱，可以留空
 acme_email = '$EMAIL'
@@ -201,7 +144,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=$BIN_PATH --config $CONF_PATH $ADMIN_ARGS
+ExecStart=$BIN_PATH --config $CONF_PATH
 Restart=always
 RestartSec=5s
 LimitNOFILE=65535
@@ -228,7 +171,7 @@ EOF
     say "服务已启动"
 else
     echo "这台机器没有 systemd，请手动运行："
-    echo "  $BIN_PATH --config $CONF_PATH $ADMIN_ARGS"
+    echo "  $BIN_PATH --config $CONF_PATH"
 fi
 
 echo ""
@@ -258,34 +201,8 @@ if [ -z "$ADMIN_PASSWORD" ] && [ -d /run/systemd/system ]; then
     fi
 fi
 
-if [ -n "$DOMAIN" ]; then
-    # 有域名时默认监听 443；换了别的端口就把端口写进地址里
-    case "$LISTEN" in
-        :443|"") PORT="" ;;
-        :*)     PORT=":${LISTEN#:}" ;;
-        *:443)  PORT="" ;;
-        *:*)    PORT=":${LISTEN##*:}" ;;
-        *)      PORT="" ;;
-    esac
-
-    echo "  打开  https://$DOMAIN$PORT"
-    echo ""
-    echo "  首次打开会是 HTTP——证书要登录后到「设置」页申请，签发完重启才走 HTTPS。"
-    echo "  申请前先确认 $DOMAIN 的 A 记录已经指向这台机器。"
-else
-    case "$LISTEN" in
-        :*) PORT=${LISTEN#:} ;;
-        *:*) PORT=${LISTEN##*:} ;;
-        *) PORT="" ;;
-    esac
-
-    if [ -n "$PORT" ]; then
-        echo "  打开  http://<这台机器的地址>:$PORT"
-        echo ""
-        echo "  没配域名，面板只提供 HTTP。公网开放前把域名填进配置文件并重启，"
-        echo "或者在前面加一层反向代理由它负责 TLS。"
-    else
-        echo "  端口由系统分配，启动后从日志里取："
-        echo "    journalctl -u ldfrpd | grep 打开"
-    fi
-fi
+echo "  打开  端口由系统分配，从日志里取："
+echo "    journalctl -u ldfrpd | grep 打开"
+echo ""
+echo "  登录后到「设置」页可以填面板域名，填完重启会切到 443。"
+echo "  证书也在那里申请。"

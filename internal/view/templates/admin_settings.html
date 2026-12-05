@@ -22,6 +22,14 @@
       </label>
     </div>
 
+    <div class="row2">
+      <label class="field">
+        <span>面板域名<span class="opt">（留空只用 HTTP）</span></span>
+        <input name="site.domain" value="{{index .Settings "site.domain"}}" maxlength="191" placeholder="panel.example.com">
+        <em class="hint">填了重启后走 443；https 还要在下方申请证书</em>
+      </label>
+    </div>
+
     <h3 class="section-label">注册</h3>
     <div class="checks">
       <label class="check">
@@ -37,6 +45,13 @@
     <div class="form-actions">
       <button class="btn primary" type="submit">保存设置</button>
     </div>
+  </form>
+
+  <form method="post" action="/admin/restart" class="restart-row"
+        data-confirm="重启面板？正在访问的连接会断开，几秒后自动恢复。">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn ghost" type="submit">重启面板</button>
+    <span class="muted">改了域名、监听地址后需要重启才会生效</span>
   </form>
 </section>
 

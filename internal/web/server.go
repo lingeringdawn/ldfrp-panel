@@ -220,6 +220,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /admin/panel-cert/clear", s.requireAdmin(s.panelCertClear))
 	s.mux.HandleFunc("GET /admin/settings", s.requireAdmin(s.adminSettingsPage))
 	s.mux.HandleFunc("POST /admin/settings", s.requireAdmin(s.adminSettingsSave))
+	s.mux.HandleFunc("POST /admin/restart", s.requireAdmin(s.adminRestart))
 
 	// 节点的隧道证书：申请 / 验证 / 上传 / 清除
 	s.mux.HandleFunc("POST /admin/nodes/{id}/cert/start", s.requireAdmin(s.tunnelCertStart))
