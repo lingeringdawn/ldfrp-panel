@@ -76,6 +76,15 @@ if ($env:LDFRP_UNINSTALL -eq "1") {
         Write-Host "    已删除 $dataDir"
     }
 
+    # 卸载入口与注册项也要一并清掉，否则「设置 → 应用」里会留下一条空条目
+    Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LDFRP-Agent" -Recurse -Force -ErrorAction SilentlyContinue
+
+    $uninstallDir = Join-Path $env:LOCALAPPDATA "ldfrp-uninstall"
+    if (Test-Path $uninstallDir) {
+        Remove-Item $uninstallDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "    已删除 $uninstallDir"
+    }
+
     Write-Host ""
     Write-Host "==> 设备客户端已卸载。" -ForegroundColor Green
     Write-Host ""
@@ -160,6 +169,48 @@ $shortcut.Save()
 
 Say "已加入开机启动"
 
+# ---- 卸载入口 ----
+#
+# 注册到「设置 → 应用」，让用户按平常的方式卸载。
+#
+# 卸载脚本放在独立目录：它要删掉安装目录，如果自己就在里面，
+# 删到一半会把正在运行的自己干掉。
+$uninstallDir = Join-Path $env:LOCALAPPDATA "ldfrp-uninstall"
+New-Item -ItemType Directory -Force -Path $uninstallDir | Out-Null
+
+$uninstallCmd = Join-Path $uninstallDir "uninstall.cmd"
+
+$batch = @"
+@echo off
+setlocal
+echo 正在卸载 LDFRP 设备客户端...
+taskkill /f /im ldfrpd.exe >nul 2>&1
+ping -n 3 127.0.0.1 >nul
+del /f /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\LDFRP Agent.lnk" >nul 2>&1
+rmdir /s /q "%LOCALAPPDATA%\ldfrp" >nul 2>&1
+rmdir /s /q "%USERPROFILE%\.ldfrp" >nul 2>&1
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\LDFRP-Agent" /f >nul 2>&1
+echo 已完成。
+rem 交给独立进程删除本脚本所在目录，否则删不掉自身
+start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q ""%LOCALAPPDATA%\ldfrp-uninstall"""
+"@
+
+# 用系统 ANSI 写，cmd 读批处理就是这个编码；UTF-8 会让中文变乱码
+Set-Content -Path $uninstallCmd -Value $batch -Encoding Default
+
+$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LDFRP-Agent"
+New-Item -Path $uninstallKey -Force | Out-Null
+Set-ItemProperty -Path $uninstallKey -Name "DisplayName"     -Value "LDFRP 设备客户端"
+Set-ItemProperty -Path $uninstallKey -Name "DisplayVersion"  -Value $Version
+Set-ItemProperty -Path $uninstallKey -Name "Publisher"       -Value "LDFRP"
+Set-ItemProperty -Path $uninstallKey -Name "InstallLocation" -Value $installDir
+Set-ItemProperty -Path $uninstallKey -Name "DisplayIcon"     -Value $exe
+Set-ItemProperty -Path $uninstallKey -Name "UninstallString" -Value ('"' + $uninstallCmd + '"')
+Set-ItemProperty -Path $uninstallKey -Name "NoModify"        -Value 1 -Type DWord
+Set-ItemProperty -Path $uninstallKey -Name "NoRepair"        -Value 1 -Type DWord
+
+Say "已注册卸载入口"
+
 # ---- 立即启动一次 ----
 
 Start-Process -FilePath $exe -ArgumentList @("--mode", "agent", "--panel-url", $Panel, "--data", $dataDir) -WindowStyle Hidden
@@ -168,6 +219,6 @@ Write-Host ""
 Say "完成。回到面板的「设备」页应该能看到这台机器在线。"
 Write-Host ""
 Write-Host "  数据目录  $dataDir"
-Write-Host "  卸载      删除启动项 $lnk 和 $exe"
+Write-Host "  卸载      在「设置 → 应用 → 已安装的应用」中找到「LDFRP 设备客户端」"
 Write-Host ""
 `
