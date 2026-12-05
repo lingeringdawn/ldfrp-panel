@@ -208,7 +208,8 @@ if [ -d /run/systemd/system ]; then
     # 端口由系统分配时日志里写的是占位地址，这里换成真正的出口地址；
     # 取不到就保留原来的提示，不让用户对着一个空值发愣。
     RAW=$(printf '%s\n' "$LOGS" | sed -n 's/.*打开=\(http[^ ]*\).*/\1/p' | tail -1 || true)
-    PORT=$(printf '%s' "$LOGS" | sed -n 's/.*listen=:\([0-9]*\).*/\1/p' | tail -1 || true)
+    # 端口从实际地址里取：配置里写的是 :0，拿它显示没有意义
+    PORT=$(printf '%s' "$RAW" | sed -n 's|.*:\([0-9][0-9]*\)$|\1|p' | tail -1 || true)
 fi
 
 # 判断一个地址是不是内网地址。
@@ -268,6 +269,6 @@ echo "  以下端口需在云服务商控制台放行："
 echo "    80 / 443      面板与隧道入口（配置域名后启用）"
 echo "    7000          客户端接入端口"
 echo "    30000-39999   TCP / UDP 隧道端口段"
-if [ -n "${PORT:-}" ]; then
-    echo "    $PORT          面板当前监听端口"
+if [ -n "${PORT:-}" ] && [ "$PORT" != "0" ]; then
+    echo "    $PORT          面板当前监听端口（未配置域名时使用）"
 fi
