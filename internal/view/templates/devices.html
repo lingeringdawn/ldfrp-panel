@@ -50,9 +50,9 @@
 <section class="card">
   {{if .Devices}}
   <div class="table-wrap">
-    <table class="table">
+    <table class="table" data-sortable>
       <thead>
-        <tr><th>名称</th><th>系统</th><th>状态</th><th>隧道</th><th>最后联系</th><th>操作</th><th></th></tr>
+        <tr><th>名称</th><th>系统</th><th>状态</th><th>隧道</th><th>最后联系</th><th data-no-sort>操作</th><th></th></tr>
       </thead>
       <tbody>
       {{range .Devices}}
@@ -83,7 +83,7 @@
             <span class="muted">—</span>
             {{end}}
           </td>
-          <td><span class="hint" style="font-size:12px">{{.LastSeen}}</span></td>
+          <td data-sort="{{.LastSeenRaw}}"><span class="hint" style="font-size:12px">{{.LastSeen}}</span></td>
           <td class="cmd-state" data-device="{{.Device.ID}}"></td>
           <td class="right">
             {{if not .Revoked}}
@@ -132,7 +132,7 @@
           </td>
         </tr>
         {{if .TunnelList}}
-        <tr id="dt-{{.Device.ID}}" hidden>
+        <tr data-sub id="dt-{{.Device.ID}}" hidden>
           <td colspan="7">
             <table class="table nested">
               <tbody>

@@ -306,6 +306,19 @@ func humanAgo(v *string) string {
 	return humanDuration(time.Since(t))
 }
 
+// rawTime 取出可直接用来排序的时间字符串。
+//
+// 表头排序默认拿单元格的文本比，而「不到一分钟」「3 分钟前」这类
+// 相对描述按文本排是乱的。这类列让模板带上 data-sort，值是原始时间，
+// 格式统一（2006-01-02 15:04:05），字典序即时间序。
+func rawTime(v *string) string {
+	if v == nil {
+		return ""
+	}
+
+	return *v
+}
+
 // validArchChoice 检查架构是否是允许的取值（空表示自动检测）。
 func validArchChoice(v string) bool {
 	switch v {

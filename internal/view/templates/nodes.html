@@ -134,7 +134,7 @@
 <section class="card">
   {{if .Nodes}}
   <div class="table-wrap">
-    <table class="table">
+    <table class="table" data-sortable>
       <thead>
         <tr>
           <th>名称</th><th>地址</th><th>状态</th><th>端口</th><th>隧道 / 证书</th><th></th>
@@ -194,7 +194,7 @@
             {{end}}
           </td>
         </tr>
-        <tr id="edit-{{.Node.ID}}" {{if ne .Node.ID $.ExpandID}}hidden{{end}}>
+        <tr data-sub id="edit-{{.Node.ID}}" {{if ne .Node.ID $.ExpandID}}hidden{{end}}>
           <td colspan="6">
             <form method="post" action="/admin/nodes/{{.Node.ID}}/update" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

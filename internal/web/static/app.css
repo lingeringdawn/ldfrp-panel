@@ -276,6 +276,18 @@ input:focus, select:focus, textarea:focus {
     vertical-align: middle;
 }
 .table th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+
+/* 可排序的表头。箭头用伪元素加在文字后面，不占布局宽度。 */
+.table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.table th.sortable:hover { color: var(--text); }
+.table th.sortable::after {
+    content: "⇅";
+    margin-left: 5px;
+    font-size: 10px;
+    opacity: .3;
+}
+.table th.sortable.sort-asc::after { content: "↑"; opacity: .85; color: var(--primary); }
+.table th.sortable.sort-desc::after { content: "↓"; opacity: .85; color: var(--primary); }
 .table tr:last-child td { border-bottom: 0; }
 
 .mono {

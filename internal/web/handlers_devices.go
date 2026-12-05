@@ -87,6 +87,9 @@ func (s *Server) renderDevices(w http.ResponseWriter, r *http.Request, checkStal
 			"Revoked":    d.RevokedAt != nil,
 			"Disabled":   d.Disabled(),
 			"LastSeen":   humanAgo(d.LastSeenAt),
+			// 排序不能用 LastSeen：那是「不到一分钟」这种相对描述，
+			// 按文本排会乱。给它一份原始时间戳。
+			"LastSeenRaw": rawTime(d.LastSeenAt),
 			// 客户端版本落后于面板时提示更新
 			"Outdated": d.AgentVersion != "" && d.AgentVersion != s.version,
 		})

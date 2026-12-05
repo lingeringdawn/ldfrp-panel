@@ -46,7 +46,7 @@
 <section class="card">
   {{if .Groups}}
   <div class="table-wrap">
-    <table class="table">
+    <table class="table" data-sortable>
       <thead>
         <tr><th>组名</th><th>用户</th><th>隧道</th><th>设备</th><th>月流量</th><th>等级</th><th></th></tr>
       </thead>
@@ -78,7 +78,7 @@
           </td>
         </tr>
         {{if not .Admin}}
-        <tr id="g-{{.Group.Name}}" hidden>
+        <tr data-sub id="g-{{.Group.Name}}" hidden>
           <td colspan="7">
             <form method="post" action="/admin/groups" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

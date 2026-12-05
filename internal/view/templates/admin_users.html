@@ -9,7 +9,7 @@
 
   {{if .Users}}
   <div class="table-wrap">
-    <table class="table">
+    <table class="table" data-sortable>
       <thead>
         <tr><th>用户名</th><th>用户组</th><th>状态</th><th>隧道</th><th>流量</th><th></th></tr>
       </thead>
@@ -51,7 +51,7 @@
             {{end}}
           </td>
         </tr>
-        <tr id="u-{{.User.ID}}" hidden>
+        <tr data-sub id="u-{{.User.ID}}" hidden>
           <td colspan="6">
             <form method="post" action="/admin/users/{{.User.ID}}/update" class="form">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
