@@ -128,6 +128,23 @@ func (r *TrafficRecorder) delta(
 		deltaOut = 0
 	}
 
+	// 没有新流量就不回写基准。
+	//
+	// 空闲隧道每 30 秒也会走到这里，无条件 UPDATE 等于凭空制造写入：
+	// 每次都要碰 WAL、占 IO，而 updated_at 只写不读，没有任何收益。
+	//
+	// 三种情况仍然要写：
+	//   1. 有增量——记下来
+	//   2. 跨天——要把 day 换成新的
+	//   3. 回落（当前值比基准小）——frps 重启后累计归零，
+	//      基准必须跟着归位，否则它会一直卡在旧的大值上，
+	//      之后真实的流量都会被算成负增量丢掉
+	fell := s.BytesIn < lastIn || s.BytesOut < lastOut
+
+	if !fell && deltaIn == 0 && deltaOut == 0 && lastDay == today {
+		return 0, 0, nil
+	}
+
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO proxy_traffic_state
 			(node_id, proxy_name, frp_user, bytes_in, bytes_out, day, updated_at)

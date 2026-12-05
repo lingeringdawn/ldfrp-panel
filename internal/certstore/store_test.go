@@ -49,7 +49,7 @@ func makeCert(t *testing.T, names []string, notAfter time.Time) (certPEM, keyPEM
 }
 
 func TestUploadAcceptsMatchingCert(t *testing.T) {
-	s, err := New(t.TempDir())
+	s, err := New(tempDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestUploadAcceptsMatchingCert(t *testing.T) {
 }
 
 func TestUploadRejectsWrongDomain(t *testing.T) {
-	s, _ := New(t.TempDir())
+	s, _ := New(tempDir(t))
 
 	certPEM, keyPEM := makeCert(t, []string{"*.other.com"}, time.Now().Add(90*24*time.Hour))
 
@@ -87,7 +87,7 @@ func TestUploadRejectsWrongDomain(t *testing.T) {
 }
 
 func TestUploadRejectsExpired(t *testing.T) {
-	s, _ := New(t.TempDir())
+	s, _ := New(tempDir(t))
 
 	certPEM, keyPEM := makeCert(t, []string{"*.node1.example.com"}, time.Now().Add(-time.Hour))
 
@@ -97,7 +97,7 @@ func TestUploadRejectsExpired(t *testing.T) {
 }
 
 func TestUploadRejectsMismatchedKey(t *testing.T) {
-	s, _ := New(t.TempDir())
+	s, _ := New(tempDir(t))
 
 	certPEM, _ := makeCert(t, []string{"*.node1.example.com"}, time.Now().Add(90*24*time.Hour))
 	_, otherKey := makeCert(t, []string{"*.x.com"}, time.Now().Add(90*24*time.Hour))
@@ -133,7 +133,7 @@ func TestCoversSuffixAnyDepth(t *testing.T) {
 }
 
 func TestPersistedAcrossRestart(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 
 	s1, _ := New(dir)
 	certPEM, keyPEM := makeCert(t, []string{"*.node1.example.com"}, time.Now().Add(90*24*time.Hour))
@@ -157,7 +157,7 @@ func TestPersistedAcrossRestart(t *testing.T) {
 
 // 两个节点各自的后缀互不干扰——这是多节点部署的基础。
 func TestMultipleSuffixesIndependent(t *testing.T) {
-	s, _ := New(t.TempDir())
+	s, _ := New(tempDir(t))
 
 	c1, k1 := makeCert(t, []string{"*.node1.example.com"}, time.Now().Add(90*24*time.Hour))
 	c2, k2 := makeCert(t, []string{"*.node2.example.com"}, time.Now().Add(60*24*time.Hour))

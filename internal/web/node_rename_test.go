@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
@@ -10,11 +9,7 @@ import (
 
 // 节点名改成什么都要存下来，包括本机节点。
 func TestNodeRenamePersists(t *testing.T) {
-	db, err := store.Open(filepath.Join(t.TempDir(), "n.db"))
-	if err != nil {
-		t.Fatalf("建库失败：%v", err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openTestDB(t)
 
 	if err := store.NewGroups(db).EnsureDefaults(context.Background()); err != nil {
 		t.Fatal(err)

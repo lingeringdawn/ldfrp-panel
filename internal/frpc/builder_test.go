@@ -37,7 +37,7 @@ func testNode() *store.Node {
 func parseWithFRP(t *testing.T, toml string) (*v1.ClientCommonConfig, []v1.ProxyConfigurer) {
 	t.Helper()
 
-	dir := t.TempDir()
+	dir := tempDir(t)
 	path := filepath.Join(dir, "frpc.toml")
 
 	if err := os.WriteFile(path, []byte(toml), 0o600); err != nil {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,7 +68,15 @@ func newTestUser(t *testing.T, db *DB, name string) *User {
 
 // 数据库迁移要能把一个空库完整建起来，重复打开也不能重放。
 func TestOpenAppliesMigrationsOnce(t *testing.T) {
-	dir := t.TempDir()
+	// 这个测试要打开两次，必须落在真实文件上。
+	// 目录自己管，避免 TempDir 的严格清理想撞上 Windows 的句柄延迟。
+	dir, dirErr := os.MkdirTemp("", "ldfrp-migrate-")
+	if dirErr != nil {
+		t.Fatalf("建临时目录失败：%v", dirErr)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
 	path := filepath.Join(dir, "m.db")
 
 	db, err := Open(path)

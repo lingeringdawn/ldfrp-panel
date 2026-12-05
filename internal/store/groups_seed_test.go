@@ -2,18 +2,13 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 )
 
 // 首次启动会写入两个内置组。这条 SQL 是硬编码的，
 // 列数或值数对不上会让面板起不来——必须真跑一次。
 func TestEnsureDefaultGroups(t *testing.T) {
-	db, err := Open(filepath.Join(t.TempDir(), "g.db"))
-	if err != nil {
-		t.Fatalf("建库失败：%v", err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openTestDB(t)
 
 	if err := NewGroups(db).EnsureDefaults(context.Background()); err != nil {
 		t.Fatalf("初始化内置组失败：%v", err)

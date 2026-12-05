@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
@@ -10,11 +9,7 @@ import (
 
 // 默认名按编号递增；删掉中间那个之后补洞，而不是继续往后排。
 func TestNextNodeName(t *testing.T) {
-	db, err := store.Open(filepath.Join(t.TempDir(), "n.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openTestDB(t)
 
 	if err := store.NewGroups(db).EnsureDefaults(context.Background()); err != nil {
 		t.Fatal(err)
