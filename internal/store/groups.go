@@ -131,10 +131,11 @@ func (r *Groups) LevelOf(ctx context.Context, name string) int {
 	return level
 }
 
-// Create 新建组。
-func (r *Groups) Create(ctx context.Context, g *Group) (int64, error) {
-	// 调用方常常只关心配额，不填端口策略；这里兜底，
-	// 否则会撞上表里的 CHECK 约束。
+// fillPortDefaults 补齐端口策略的默认值。
+//
+// 调用方（尤其是只提交配额的表单）常常不填这三项。port_mode 为空会直接
+// 撞上表里的 CHECK 约束，另外两个留 0 则是没有任何端口可用。
+func fillPortDefaults(g *Group) {
 	if g.PortMode == "" {
 		g.PortMode = "random"
 	}
@@ -146,6 +147,11 @@ func (r *Groups) Create(ctx context.Context, g *Group) (int64, error) {
 	if g.PortMax <= 0 {
 		g.PortMax = 39999
 	}
+}
+
+// Create 新建组。
+func (r *Groups) Create(ctx context.Context, g *Group) (int64, error) {
+	fillPortDefaults(g)
 
 	isAdmin := 0
 	if g.IsAdmin {
@@ -172,6 +178,8 @@ func (r *Groups) Create(ctx context.Context, g *Group) (int64, error) {
 
 // Update 更新组配置。
 func (r *Groups) Update(ctx context.Context, g *Group) error {
+	fillPortDefaults(g)
+
 	isAdmin := 0
 	if g.IsAdmin {
 		isAdmin = 1

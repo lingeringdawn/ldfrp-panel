@@ -262,6 +262,14 @@ func (s *Server) adminGroupSave(w http.ResponseWriter, r *http.Request) {
 
 		g.IsAdmin = existing.IsAdmin
 
+		// 表单只提交配额字段。其余几项（显示名、端口范围、端口模式）
+		// 不继承的话会被写成零值：port_mode 为空直接违反数据库约束，
+		// 另外两项则是悄悄清掉了原有配置。
+		g.DisplayName = existing.DisplayName
+		g.PortMin = existing.PortMin
+		g.PortMax = existing.PortMax
+		g.PortMode = existing.PortMode
+
 		if err := s.groups.Update(ctx, g); err != nil {
 			s.log.Error("更新用户组失败", "err", err)
 			setFlash(w, flashErr, "保存失败")
