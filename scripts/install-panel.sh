@@ -211,15 +211,47 @@ if [ -d /run/systemd/system ]; then
     PORT=$(printf '%s' "$LOGS" | sed -n 's/.*listen=:\([0-9]*\).*/\1/p' | tail -1 || true)
 fi
 
+# 判断一个地址是不是内网地址。
+#
+# 云主机上 `ip route get` 取到的是网卡地址（10.x、172.x），对外是另一
+# 个地址。把它当访问地址给出去，用户照着敲是打不开的。
+is_private_ip() {
+    case "$1" in
+        10.*|127.*|169.254.*) return 0 ;;
+        192.168.*) return 0 ;;
+        172.1[6-9].*|172.2[0-9].*|172.3[0-1].*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+public_ip() {
+    for src in https://api.ipify.org https://ifconfig.me/ip https://ipinfo.io/ip; do
+        got=$(curl -s --max-time 4 "$src" 2>/dev/null | tr -d '[:space:]' || true)
+        case "$got" in
+            *[!0-9.]*|"") continue ;;
+        esac
+        is_private_ip "$got" && continue
+        printf '%s' "$got"
+        return 0
+    done
+    return 1
+}
+
 if [ -n "${RAW:-}" ]; then
-    IP=$(ip -4 route get 1.1.1.1 2>/dev/null \
-        | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' || true)
+    IP=$(public_ip || true)
+
+    if [ -z "$IP" ]; then
+        IP=$(ip -4 route get 1.1.1.1 2>/dev/null \
+            | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' || true)
+        is_private_ip "$IP" && IP=""
+    fi
 
     if [ -n "$IP" ]; then
         WORD=$(printf '%s' "$RAW" | sed "s|<这台机器的地址>|$IP|")
         echo "  访问地址  $WORD"
     else
-        echo "  访问地址  $RAW"
+        echo "  访问地址  请用本机公网地址访问："
+        echo "            $(printf '%s' "$RAW" | sed 's|<这台机器的地址>|<本机公网地址>|')"
     fi
 else
     echo "  访问地址  端口由系统分配，请从日志中获取："
