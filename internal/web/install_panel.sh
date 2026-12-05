@@ -16,6 +16,7 @@ VERSION="latest"
 SOURCE="https://github.com/lingeringdawn/ldfrp-panel/releases/download/v{version}/ldfrpd-{os}-{arch}"
 
 LISTEN=""
+HTTP_LISTEN=""
 DOMAIN=""
 EMAIL=""
 DATA_DIR="/var/lib/ldfrp"
@@ -29,7 +30,8 @@ usage() {
 用法：install-panel.sh [选项]
 
   --version VER        要安装的版本（默认 latest）
-  --listen ADDR        控制台监听地址（默认：有域名 443，没域名由系统分配）
+  --listen ADDR        控制台监听地址（默认由系统分配）
+  --http-listen ADDR   明文入口，例如 :80；默认不开
   --domain DOMAIN      面板域名；公网访问要配，不配只提供 HTTP
   --email EMAIL        ACME 邮箱，可留空
   --data DIR           数据目录（默认 /var/lib/ldfrp）
@@ -48,6 +50,8 @@ while [ $# -gt 0 ]; do
         --version)           VERSION="$2"; shift 2 ;;
         --listen=*)          LISTEN="${1#*=}"; shift ;;
         --listen)            LISTEN="$2"; shift 2 ;;
+        --http-listen=*)     HTTP_LISTEN="${1#*=}"; shift ;;
+        --http-listen)       HTTP_LISTEN="$2"; shift 2 ;;
         --domain=*)          DOMAIN="${1#*=}"; shift ;;
         --domain)            DOMAIN="$2"; shift 2 ;;
         --email=*)           EMAIL="${1#*=}"; shift ;;
@@ -87,6 +91,7 @@ conf_value() {
 # 已装过：用现有配置当默认值，一路回车就等于不改
 if [ "$INSTALLED" = "1" ]; then
     [ -n "$LISTEN" ] || LISTEN=$(conf_value listen)
+    [ -n "$HTTP_LISTEN" ] || HTTP_LISTEN=$(conf_value http_listen)
     [ -n "$DOMAIN" ] || DOMAIN=$(conf_value domain)
     [ -n "$EMAIL" ]  || EMAIL=$(conf_value acme_email)
 fi
@@ -113,6 +118,14 @@ if [ -r /dev/tty ]; then
     if [ -n "$DOMAIN" ]; then
         ask_tty "证书邮箱（可留空）[$EMAIL]: " ANSWER
         [ -n "$ANSWER" ] && EMAIL=$ANSWER
+    fi
+
+    ask_tty "监听地址（留空由系统分配，例如 :8443）[$LISTEN]: " ANSWER
+    [ -n "$ANSWER" ] && LISTEN=$ANSWER
+
+    if [ -n "$DOMAIN" ]; then
+        ask_tty "明文入口（留空不开，例如 :80）[$HTTP_LISTEN]: " ANSWER
+        [ -n "$ANSWER" ] && HTTP_LISTEN=$ANSWER
     fi
 
     DOMAIN=$(printf '%s' "$DOMAIN" | tr -d '[:space:]')
@@ -204,6 +217,7 @@ if [ -f "$CONF_PATH" ]; then
     }
 
     update_conf listen "$LISTEN"
+    update_conf http_listen "$HTTP_LISTEN"
     update_conf domain "$DOMAIN"
     update_conf acme_email "$EMAIL"
 
@@ -214,9 +228,12 @@ else
 #
 # 改完需要重启服务：systemctl restart ldfrpd
 
-# 控制台监听地址
-# 留空表示：配了域名走 443，没配域名由系统分配一个并记住
+# 控制台监听地址。留空由系统分配一个端口并记住
 listen = '$LISTEN'
+
+# 明文入口，有域名时通常填 :80：HTTP 隧道和跳 HTTPS 都走它。
+# 留空表示不开这个入口
+http_listen = '$HTTP_LISTEN'
 
 # 数据目录，数据库和隧道证书都在这里
 data_dir = '$DATA_DIR'

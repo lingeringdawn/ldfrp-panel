@@ -22,8 +22,10 @@ type Config struct {
 	// 正常部署下用户通过 HTTPAddr / HTTPSAddr 访问；
 	// 这两个端口被占用时，仍然可以从这里进控制台改配置。
 	Listen string
-	// HTTPListen 是面板的明文监听地址。配了域名时用它接 80 端口：
-	// 证书校验、HTTP 隧道、以及到 HTTPS 的跳转都走这里。
+	// HTTPListen 是面板的明文监听地址，留空表示不开这个入口。
+	//
+	// 有域名时通常填 :80——HTTP 隧道、到 HTTPS 的跳转都走它。
+	// 不填就只有 listen 那一个入口。
 	HTTPListen string
 
 	// HTTPAddr 是统一 HTTP 入口，默认 :80。
@@ -223,8 +225,8 @@ func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("ldfrpd", flag.ContinueOnError)
 
 	var (
-		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ""), "控制台监听地址，留空按是否有域名选 443 或 80")
-	httpListen = fs.String("http-listen", envOr("LDFRP_HTTP_LISTEN", ""), "明文监听地址，配了域名时用它接 80 端口")
+		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ""), "控制台监听地址，留空由系统分配")
+	httpListen = fs.String("http-listen", envOr("LDFRP_HTTP_LISTEN", ""), "明文监听地址，例如 :80；留空则不监听")
 		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
 		// 域名、ACME 邮箱、隧道后缀、下载源写在配置文件里，由首次启动的
 		// 交互引导填写。命令行只保留启动必需的参数。
@@ -311,17 +313,14 @@ func Load(args []string) (*Config, error) {
 	//   有域名   ：443（HTTPS），浏览器里直接输域名就能进
 	//   没有域名 ：随机端口，启动时打印出来
 	//
-	// 有域名走 443：那张证书只对这一个域名有效，换端口没有意义。
+	// listen 留空时由系统分配，端口记进数据库，下次启动沿用。
 	//
-	// 没域名时用 80：这时候面板只提供 HTTP，80 是浏览器默认会访问的
-	// 端口，比给个随机端口好记。80 被占（机器上已经有 nginx 之类）时
-	// 再退回系统分配，否则启动直接失败。
+	// 不在这里硬编码 80 / 443：机器上 80 和 443 经常已经被 nginx 之类
+	// 占着，面板抢不到就起不来。要固定端口就在配置文件里写清楚。
+	//
+	// 有域名时收在 443 上是常态，但那仍然由用户在 listen 里决定。
 	if cfg.Listen == "" {
-		if cfg.Domain != "" {
-			cfg.Listen = ":443"
-		} else {
-			cfg.Listen = ":80"
-		}
+		cfg.Listen = ":0"
 	}
 
 	if cfg.DataDir == "" {
@@ -338,6 +337,10 @@ func Load(args []string) (*Config, error) {
 
 	if cfg.Listen == "" {
 		return nil, errors.New("监听地址不能为空")
+	}
+
+	if cfg.Listen == cfg.HTTPListen && cfg.HTTPListen != "" {
+		return nil, fmt.Errorf("listen 和 http-listen 不能是同一个地址：%s", cfg.Listen)
 	}
 
 

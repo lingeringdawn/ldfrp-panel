@@ -132,12 +132,11 @@ func (s *Server) startLocalLocked(log *slog.Logger) error {
 
 	spec := specOf(n, n.ConfigVersion)
 
-	// 面板自己就是入口：它占着 80 或 443，本机节点再监听这两个端口只会
-	// 抢不到。vhost 端口照旧，隧道流量由面板转过来。
+	// 入口端口按节点配置走，不再强制清零。
 	//
-	// addrOf 里 0 表示「用默认端口」，要真正不监听得用 -1。
-	spec.EntryHTTPPort = -1
-	spec.EntryHTTPSPort = -1
+	// 以前这里是固定 -1，理由是面板自己也占着 80 / 443。但入口占哪个
+	// 端口本来就该由用户决定：面板可能压根没开明文入口，或者节点要
+	// 单独对外。默认值给 0（不监听），要开就在节点页填。
 
 	if err := rt.Apply(ctx, spec, cert, log); err != nil {
 		rt.Stop()
@@ -214,12 +213,11 @@ func (s *Server) ReloadLocal(ctx context.Context, log *slog.Logger) {
 
 	spec := specOf(n, n.ConfigVersion)
 
-	// 面板自己就是入口：它占着 80 或 443，本机节点再监听这两个端口只会
-	// 抢不到。vhost 端口照旧，隧道流量由面板转过来。
+	// 入口端口按节点配置走，不再强制清零。
 	//
-	// addrOf 里 0 表示「用默认端口」，要真正不监听得用 -1。
-	spec.EntryHTTPPort = -1
-	spec.EntryHTTPSPort = -1
+	// 以前这里是固定 -1，理由是面板自己也占着 80 / 443。但入口占哪个
+	// 端口本来就该由用户决定：面板可能压根没开明文入口，或者节点要
+	// 单独对外。默认值给 0（不监听），要开就在节点页填。
 
 	if err := rt.Apply(ctx, spec, cert, log); err != nil {
 		log.Warn("本机节点应用配置失败", "err", err)
@@ -269,11 +267,14 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 
 	// 端口只在新建时给一套默认值。已有记录以节点页里保存的为准——
 	// 每次启动都用设置覆盖的话，在节点页改过的端口会被打回去。
+	//
+	// 入口端口默认 0：面板自己就在对外，节点再占 80 / 443 只会抢。
+	// 需要节点单独对外时在节点页填。
 	if n.ID == 0 {
 		n.BindPort = settingInt(s, setLocalBind, 7000)
 		n.VhostHTTPPort = settingInt(s, setLocalVhost, 8080)
-		n.EntryHTTPPort = settingInt(s, setLocalHTTPPort, 80)
-		n.EntryHTTPSPort = settingInt(s, setLocalHTTPS, 443)
+		n.EntryHTTPPort = settingInt(s, setLocalHTTPPort, 0)
+		n.EntryHTTPSPort = settingInt(s, setLocalHTTPS, 0)
 		n.AllowPorts = strings.TrimSpace(s.settings.Get(setLocalPorts))
 
 		if n.AllowPorts == "" {
