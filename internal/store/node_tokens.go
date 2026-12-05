@@ -186,5 +186,3 @@ func randomToken(prefix string) (string, error) {
 
 	return prefix + hex.EncodeToString(buf), nil
 }
-
-

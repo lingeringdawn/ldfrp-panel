@@ -2,14 +2,12 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/lingeringdawn/ldfrp-panel/internal/frpc"
 	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
@@ -113,13 +111,13 @@ func (s *Server) tunnelsPage(w http.ResponseWriter, r *http.Request) {
 		}
 
 		rows = append(rows, map[string]any{
-			"Tunnel":     t,
-			"ShareURL":   share,
+			"Tunnel":       t,
+			"ShareURL":     share,
 			"DeviceName":   deviceName,
 			"DeviceOnline": deviceOnline,
-			"TypeLabel":  strings.ToUpper(t.Type),
-			"Bound":      t.Bound(),
-			"Enabled":    t.Enabled,
+			"TypeLabel":    strings.ToUpper(t.Type),
+			"Bound":        t.Bound(),
+			"Enabled":      t.Enabled,
 			// 模板里不能比较 *int64 和 int64，转成 0 表示未绑定
 			"BoundDevice": boundDeviceID(t),
 		})
@@ -228,7 +226,6 @@ func (s *Server) tunnelCreate(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-
 
 	if s.groups.LevelOf(ctx, user.GroupName) > node.MaxLevel {
 		fail("你的用户组不能使用该节点")
@@ -607,7 +604,6 @@ func (s *Server) generateDomain(ctx context.Context, node *store.Node, suffix st
 	return "", errText("自动分配域名失败，请手动填写")
 }
 
-
 // notifyLocalNode 让本机节点立即应用新配置。
 //
 // 独立节点靠心跳的 30 秒周期感知变化；本机节点没必要等那么久，
@@ -698,9 +694,6 @@ func newRefreshEvent() (hub.Event, error) {
 	return hub.NewEvent(hub.TypeRefresh, map[string]any{"reason": "tunnel-changed"})
 }
 
-var _ = errors.Is
-var _ = frpc.Build
-
 // tunnelToggle 启用或停用一条隧道。
 //
 // 停用不等于删除：端口和域名留着，只是不再下发给设备。
@@ -752,6 +745,7 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 
 	s.renderAfter(w, r, "/tunnels")
 }
+
 // boundDeviceID 把可能为空的归属设备转成 0 或它的 ID。
 //
 // 模板的 eq 要求两边类型一致，而 DeviceID 是 *int64；

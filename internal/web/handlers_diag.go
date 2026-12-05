@@ -10,7 +10,6 @@ import (
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
-
 // diagSnapshot 是一份自检快照。
 type diagSnapshot struct {
 	report   *diag.Report
@@ -111,16 +110,16 @@ func (s *Server) selfCheckConfig(r *http.Request) selfcheck.PanelConfig {
 		LocalEntryHTTP:   settingInt(s, setLocalHTTPPort, 80),
 		LocalEntryHTTPS:  settingInt(s, setLocalHTTPS, 443),
 		LocalBindPort:    settingInt(s, setLocalBind, 7000),
-		Listen:       s.cfg.Listen,
-		DataDir:      s.cfg.DataDir,
-		Domain:       s.cfg.Domain,
-		ACMEEmail:    s.cfg.ACMEEmail,
-		Insecure:     s.cfg.Insecure,
-		CAFile:       caFile,
-		CertMode:     mode,
-		HasCert:      s.panelCerts != nil && s.panelCerts.Has(),
-		PublicURL:    s.publicURL(r),
-		TunnelDomain: s.settings.Get("tunnel.domain_suffix"),
+		Listen:           s.cfg.Listen,
+		DataDir:          s.cfg.DataDir,
+		Domain:           s.cfg.Domain,
+		ACMEEmail:        s.cfg.ACMEEmail,
+		Insecure:         s.cfg.Insecure,
+		CAFile:           caFile,
+		CertMode:         mode,
+		HasCert:          s.panelCerts != nil && s.panelCerts.Has(),
+		PublicURL:        s.publicURL(r),
+		TunnelDomain:     s.settings.Get("tunnel.domain_suffix"),
 	}
 }
 

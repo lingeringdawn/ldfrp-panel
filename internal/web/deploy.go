@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 )
@@ -123,5 +122,3 @@ func (s *Server) installPageData(r *http.Request) map[string]any {
 		"ArchOptions": archOptions,
 	}
 }
-
-var _ = fmt.Sprintf

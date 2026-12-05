@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"strconv"
 	"sync"
 )
@@ -170,8 +169,8 @@ func (s *Settings) All() map[string]string {
 // 内置设置的默认值。首次启动时写库，之后以库里为准。
 var defaultSettings = map[string]string{
 	// 品牌
-	"site.name":     "LDFRP",
-	"site.tagline":  "内网穿透控制台",
+	"site.name":    "LDFRP",
+	"site.tagline": "内网穿透控制台",
 
 	// 显示时区。
 	//
@@ -180,14 +179,14 @@ var defaultSettings = map[string]string{
 	"site.timezone": "UTC",
 
 	// 注册
-	"registration.enabled":       "1",
-	"registration.default_group": "default",
+	"registration.enabled":        "1",
+	"registration.default_group":  "default",
 	"registration.default_status": "pending",
 	// 首个注册用户直接成为管理员并立即启用
 
 	// 隧道
-	"tunnel.domain_suffix":   "",
-	"tunnel.acme_email":      "",
+	"tunnel.domain_suffix": "",
+	"tunnel.acme_email":    "",
 	// 下面三项只用于迁移 0008 / 0009 把旧值搬到节点级配置，
 	// 运行时读的是节点自己的字段。
 	"tunnel.subdomain_length": "6",
@@ -231,5 +230,3 @@ func (s *Settings) Count(ctx context.Context) (int, error) {
 
 	return n, err
 }
-
-var _ = sql.ErrNoRows

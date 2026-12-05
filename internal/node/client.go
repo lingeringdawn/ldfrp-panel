@@ -71,11 +71,11 @@ type PortChoice struct {
 
 // RegisterResponse 是控制台的应答。
 type RegisterResponse struct {
-	OK      bool   `json:"ok"`
-	Message string `json:"message"`
-	NodeID  int64  `json:"node_id"`
-	NodeKey string `json:"node_key"`
-	Config  *Spec  `json:"config"`
+	OK      bool         `json:"ok"`
+	Message string       `json:"message"`
+	NodeID  int64        `json:"node_id"`
+	NodeKey string       `json:"node_key"`
+	Config  *Spec        `json:"config"`
 	TLS     *Certificate `json:"tls"`
 }
 

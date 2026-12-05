@@ -15,7 +15,7 @@ import (
 	"github.com/lingeringdawn/ldfrp-panel/internal/auth"
 	"github.com/lingeringdawn/ldfrp-panel/internal/certstore"
 	"github.com/lingeringdawn/ldfrp-panel/internal/config"
-		"github.com/lingeringdawn/ldfrp-panel/internal/hub"
+	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 	"github.com/lingeringdawn/ldfrp-panel/internal/view"
 )
@@ -57,7 +57,6 @@ type Server struct {
 	// 静态资源的内容哈希，页面引用时带上它
 	assetVersion string
 
-
 	sessions *auth.Manager
 	view     *view.Renderer
 	hub      *hub.Hub
@@ -77,8 +76,7 @@ type Server struct {
 	internalAddr string
 	internalMu   sync.Mutex
 
-
-	log      *slog.Logger
+	log *slog.Logger
 
 	mux *http.ServeMux
 }
@@ -95,26 +93,26 @@ func New(
 	log *slog.Logger,
 ) *Server {
 	s := &Server{
-		cfg:      cfg,
-		db:       db,
-		settings: settings,
-		users:    store.NewUsers(db),
-		groups:   store.NewGroups(db),
-		devices:  store.NewDevices(db),
-		tunnels:  store.NewTunnels(db),
-		nodes:    store.NewNodes(db),
-		traffic:  store.NewTraffic(db),
-		attempts: store.NewLoginAttempts(db),
+		cfg:          cfg,
+		db:           db,
+		settings:     settings,
+		users:        store.NewUsers(db),
+		groups:       store.NewGroups(db),
+		devices:      store.NewDevices(db),
+		tunnels:      store.NewTunnels(db),
+		nodes:        store.NewNodes(db),
+		traffic:      store.NewTraffic(db),
+		attempts:     store.NewLoginAttempts(db),
 		deployTokens: store.NewDeployTokens(db),
 		deviceTokens: store.NewDeviceTokens(db),
 		trafficRec:   store.NewTrafficRecorder(db),
 		version:      version,
-		sessions: sessions,
-		view:     renderer,
-		hub:      h,
+		sessions:     sessions,
+		view:         renderer,
+		hub:          h,
 
-		log:      log,
-		mux:      http.NewServeMux(),
+		log: log,
+		mux: http.NewServeMux(),
 	}
 
 	// 程序下载：节点和客户端都从这里拿，面板回源一次后长期缓存
@@ -260,7 +258,6 @@ func (s *Server) routes() {
 	// 健康检查，给 systemd / 负载均衡用
 	s.mux.HandleFunc("GET /healthz", s.healthz)
 }
-
 
 // TLSEnabled 表示控制台是否真的在提供 HTTPS。
 //

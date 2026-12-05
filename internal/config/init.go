@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -273,5 +272,3 @@ func normalizePanelURL(v string) string {
 
 	return strings.TrimRight(v, "/")
 }
-
-var _ = strconv.Itoa

@@ -1,21 +1,21 @@
 package store
 
 import (
-	"errors"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 )
 
 // Device 是用户的一台机器。
 type Device struct {
-	ID           int64
-	UserID       int64
-	Name         string
-	MachineID    *string
-	Prefix       string
+	ID        int64
+	UserID    int64
+	Name      string
+	MachineID *string
+	Prefix    string
 	// FrpUser 是这台设备在 frps 上的身份，和面板账号无关。
 	// 每台设备各自一个，撤销一台就作废它自己那一个。
 	FrpUser      string
@@ -25,7 +25,7 @@ type Device struct {
 	RevokedAt    *string
 	// DisabledAt 非空表示这台设备被临时停用：frpc 停掉，配置保留
 	DisabledAt *string
-	CreatedAt    string
+	CreatedAt  string
 }
 
 // Online 判断设备在最近一次心跳窗口内是否活跃。
@@ -265,6 +265,7 @@ func (r *Devices) ByFrpUser(ctx context.Context, frpUser string) (*Device, error
 
 	return d, nil
 }
+
 // Disabled 表示这台设备被临时停用。
 func (d *Device) Disabled() bool { return d.DisabledAt != nil }
 

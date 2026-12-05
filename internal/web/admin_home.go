@@ -71,19 +71,19 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 		count, _ := s.tunnels.CountByNode(ctx, n.ID)
 
 		rows = append(rows, map[string]any{
-			"Node":      n,
-			"Name":      n.Name,
-			"IsLocal":   n.IsLocal,
-			"Address":   n.Address(),
-			"Online":    n.Online(),
-			"Enabled":   n.Enabled,
-			"Synced":    n.Synced(),
-			"Heartbeat": humanAgo(n.HeartbeatAt),
-			"Tunnels":   count,
-			"BindPort":  n.BindPort,
-			"EntryHTTP": n.EntryHTTPPort,
+			"Node":       n,
+			"Name":       n.Name,
+			"IsLocal":    n.IsLocal,
+			"Address":    n.Address(),
+			"Online":     n.Online(),
+			"Enabled":    n.Enabled,
+			"Synced":     n.Synced(),
+			"Heartbeat":  humanAgo(n.HeartbeatAt),
+			"Tunnels":    count,
+			"BindPort":   n.BindPort,
+			"EntryHTTP":  n.EntryHTTPPort,
 			"EntryHTTPS": n.EntryHTTPSPort,
-			"Cert":      s.nodeCertView(n),
+			"Cert":       s.nodeCertView(n),
 		})
 	}
 

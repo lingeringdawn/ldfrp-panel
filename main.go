@@ -12,12 +12,11 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"strings"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -170,8 +169,6 @@ func run() error {
 	// 面板签证书时要判断域名归不归自己管：面板域名，加上各节点的隧道后缀
 	srv.SetHostSuffixes(func() []string { return srv.TunnelSuffixes(ctx) })
 
-
-
 	// 面板证书：DNS-01 手动申请，文件存在 <data>/panel-cert/
 	srv.SetPanelCerts(web.NewPanelCerts(cfg.PanelCertDir(), cfg.Domain, cfg.ACMEEmail, cfg.ACMEURL()))
 	// 面板证书只管面板域名。隧道域名用节点自己的证书，两者分开：
@@ -226,7 +223,6 @@ func run() error {
 		srv.SetTLSConfig(certCfg)
 	}
 
-
 	// 设置里启用了本机节点就激活面板自己的节点功能。
 	// 这里失败不阻断面板启动：面板本身还能用，只是这台机器不对外服务。
 	// 登录校验的回调端点要先起来：本机节点启动时 frps 就得知道去哪问。
@@ -258,7 +254,6 @@ func run() error {
 		}
 	}
 
-
 	// 访问地址不在这里打印：此刻还没开始监听，端口是 0 的话拼出来就是
 	// 「http://<地址>:0」，等于没给。地址由 Start 在监听成功后按实际
 	// 端口输出（见 start.go 的「控制台已就绪」）。
@@ -279,8 +274,6 @@ func run() error {
 
 	return srv.Start(ctx)
 }
-
-
 
 // setupCert 按配置选择证书来源。
 func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *slog.Logger) (*tls.Config, error) {
@@ -306,7 +299,6 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 
 		return nil, nil
 	}
-
 
 	// 证书用 DNS-01 手动申请，不像隧道证书那样需要 80 / 443。
 	//
@@ -459,5 +451,3 @@ func orNone(v string) string {
 
 	return v
 }
-
-var _ = errors.Is

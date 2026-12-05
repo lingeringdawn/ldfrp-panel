@@ -20,10 +20,10 @@ type File struct {
 	DataDir    string `toml:"data_dir"`
 
 	// 域名与证书
-	Domain        string `toml:"domain"`
-	ACMEEmail     string `toml:"acme_email"`
-	ACMEStaging   bool   `toml:"acme_staging"`
-	Insecure      bool   `toml:"insecure"`
+	Domain      string `toml:"domain"`
+	ACMEEmail   string `toml:"acme_email"`
+	ACMEStaging bool   `toml:"acme_staging"`
+	Insecure    bool   `toml:"insecure"`
 
 	// 隧道域名后缀。多节点时以各节点自己的设置为准，这里只是默认值。
 	TunnelDomain string `toml:"tunnel_domain"`
@@ -128,8 +128,6 @@ func applyFile(cfg *Config, f *File, flags map[string]bool) {
 	if !flags["insecure"] && f.Insecure {
 		cfg.Insecure = true
 	}
-
-
 
 	if !flags["mode"] && f.Mode != "" {
 		cfg.Mode = f.Mode

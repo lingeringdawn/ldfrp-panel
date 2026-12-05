@@ -3,10 +3,10 @@ package agent
 import (
 	"encoding/json"
 
-	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/lingeringdawn/ldfrp-panel/internal/hub"
 	"log/slog"
 	"os"
 	"time"

@@ -28,9 +28,9 @@ const probeTimeout = 3 * time.Second
 // checkNodePorts 检查每个节点的对外端口是否可达。
 func checkNodePorts(ctx context.Context, r *diag.Report, nodes []*store.Node) {
 	var (
-		ok        []string
-		blocked   []string
-		noPublic  []string
+		ok       []string
+		blocked  []string
+		noPublic []string
 	)
 
 	for _, n := range nodes {

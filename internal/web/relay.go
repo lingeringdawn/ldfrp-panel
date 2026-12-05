@@ -1,12 +1,12 @@
 package web
 
 import (
-	"sort"
-	"crypto/tls"
 	"context"
+	"crypto/tls"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -112,6 +112,7 @@ func (s *Server) isHTTPSTunnel(host string) bool {
 
 	return t.Type == store.TypeHTTPS
 }
+
 // TunnelCert 返回某台节点的隧道证书，没有时返回 nil。
 //
 // 443 上装了多张证书：面板自己那张，加上各节点的隧道证书，Go 会按
@@ -123,6 +124,7 @@ func (s *Server) TunnelCert(suffix string) *tls.Certificate {
 
 	return s.tunnelCerts.Cert(suffix)
 }
+
 // HostCertificate 按主机名找证书：先匹配隧道后缀，再回落到面板证书。
 //
 // 两套证书分开存放——面板那张只管面板域名，各节点的隧道证书管自己的

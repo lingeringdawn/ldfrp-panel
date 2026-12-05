@@ -162,7 +162,6 @@ func (s *Server) nodeUpdate(w http.ResponseWriter, r *http.Request) {
 		n.DomainSuffix = store.NormalizeDomain(r.PostFormValue("domain_suffix"))
 	}
 
-
 	if _, ok := r.PostForm["subdomain_length"]; ok {
 		n.SubdomainLength = atoiOr(r.PostFormValue("subdomain_length"), n.SubdomainLength)
 	}
@@ -362,15 +361,14 @@ func (s *Server) nodeCertView(n *store.Node) map[string]any {
 	suffix := store.NormalizeDomain(n.DomainSuffix)
 
 	v := map[string]any{
-		"Suffix":   suffix,
-		"HasCert":  false,
-		"Email":    s.settings.Get("tunnel.acme_email"),
+		"Suffix":  suffix,
+		"HasCert": false,
+		"Email":   s.settings.Get("tunnel.acme_email"),
 	}
 
 	if suffix == "" || s.tunnelCerts == nil {
 		return v
 	}
-
 
 	st := s.tunnelCerts.Status(suffix)
 
@@ -394,6 +392,7 @@ func (s *Server) nodeCertView(n *store.Node) map[string]any {
 
 	return v
 }
+
 // portSuffix 从监听地址里取出 :端口，标准端口（80 / 443）省掉。
 func portSuffix(addr string) string {
 	i := strings.LastIndex(addr, ":")
@@ -408,6 +407,7 @@ func portSuffix(addr string) string {
 
 	return port
 }
+
 // expandID 取出当前应该展开的节点。
 //
 // 证书操作提交之后直接重渲染页面，不跳转——跳回列表顶部会让人以为操作

@@ -27,25 +27,22 @@ type PanelOptions struct {
 	// CertStatus 查询某个域名后缀的证书状态。
 	// 为 nil 时跳过证书检查（比如只跑部分检查的场合）。
 	CertStatus func(suffix string) (has bool, notAfter string, daysLeft int)
-
-
 }
 
 // PanelConfig 是控制台自身的关键配置（避免让 selfcheck 依赖 config 包）。
 type PanelConfig struct {
-	Listen       string
-	DataDir      string
-	Domain       string
-	ACMEEmail    string
-	Insecure     bool
-	CAFile       string
-	CertMode     string
+	Listen    string
+	DataDir   string
+	Domain    string
+	ACMEEmail string
+	Insecure  bool
+	CAFile    string
+	CertMode  string
 	// HasCert 表示面板证书是否已经签发到本地。有域名不等于有证书：
 	// 证书要在「设置」页单独申请。
 	HasCert      bool
 	PublicURL    string
 	TunnelDomain string
-
 
 	// 本机节点：启用时检查它和面板自己的端口有没有重叠
 	LocalNodeEnabled bool
@@ -219,7 +216,6 @@ func checkTunnelCert(ctx context.Context, r *diag.Report, o PanelOptions) {
 		id := "tunnel-cert-" + fmt.Sprint(n.ID)
 		title := "隧道证书（" + n.Name + "）"
 
-
 		switch {
 		case !has:
 			r.Fail(id, title,
@@ -245,6 +241,7 @@ func checkTunnelCert(ctx context.Context, r *diag.Report, o PanelOptions) {
 		}
 	}
 }
+
 // checkNodes 检查节点健康状况。
 func checkNodes(ctx context.Context, r *diag.Report, o PanelOptions) {
 	list, err := o.Nodes.List(ctx)
@@ -430,6 +427,7 @@ func checkLocalPorts(r *diag.Report, cfg PanelConfig) {
 	checkLocalPortConflict(r, cfg)
 	checkEntryPort(r, cfg)
 }
+
 // checkPanelDNS 检查面板域名的解析是否指向本机。
 //
 // 域名填上之后，面板会按它提供 HTTPS，但能不能访问取决于 DNS 有没有

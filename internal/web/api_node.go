@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/lingeringdawn/ldfrp-panel/internal/node"
 	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
+	"github.com/lingeringdawn/ldfrp-panel/internal/node"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
@@ -208,9 +208,9 @@ type nodeProxyTraffic struct {
 
 // heartbeatResponse 要么什么都不用做，要么带回新配置。
 type heartbeatResponse struct {
-	OK      bool       `json:"ok"`
-	Message string     `json:"message,omitempty"`
-	Config  *node.Spec `json:"config,omitempty"`
+	OK      bool              `json:"ok"`
+	Message string            `json:"message,omitempty"`
+	Config  *node.Spec        `json:"config,omitempty"`
 	TLS     *node.Certificate `json:"tls,omitempty"`
 }
 
@@ -314,5 +314,3 @@ func bearerToken(r *http.Request) string {
 
 	return strings.TrimSpace(strings.TrimPrefix(v, "Bearer "))
 }
-
-

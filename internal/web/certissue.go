@@ -2,9 +2,9 @@ package web
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/tls"
-	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/pem"
 	"strings"
@@ -129,7 +129,6 @@ func (s *Server) certVersion(suffix string) int {
 
 	return v
 }
-
 
 // validCertDomain 粗略校验域名，避免把奇怪的值签进证书。
 func validCertDomain(v string) bool {

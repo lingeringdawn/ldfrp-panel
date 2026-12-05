@@ -21,15 +21,15 @@ type User struct {
 	// TrafficUsedMB 只是展示用的换算值，由它派生。
 	TrafficUsedBytes int64
 	TrafficUsedMB    int64
-	TunnelLimit    int
-	InboundKbps    int
-	OutboundKbps   int
-	FrpUser        string
-	SSOSub         *string
-	SSOLogin       *string
-	LastLoginAt    *string
-	CreatedAt      string
-	UpdatedAt      string
+	TunnelLimit      int
+	InboundKbps      int
+	OutboundKbps     int
+	FrpUser          string
+	SSOSub           *string
+	SSOLogin         *string
+	LastLoginAt      *string
+	CreatedAt        string
+	UpdatedAt        string
 }
 
 // 账号状态取值。
@@ -227,7 +227,6 @@ func (r *Users) Delete(ctx context.Context, id int64) error {
 
 	return err
 }
-
 
 func (r *Users) Count(ctx context.Context) (int, error) {
 	var n int

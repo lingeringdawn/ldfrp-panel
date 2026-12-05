@@ -23,15 +23,15 @@ type pageData map[string]any
 // newPage 构造基础页面数据：站点信息、当前用户、CSRF token。
 func (s *Server) newPage(w http.ResponseWriter, r *http.Request, title, active string) pageData {
 	d := pageData{
-		"Title":     title,
-		"SiteName":  s.settings.GetDefault("site.name", "LDFRP"),
-		"Active":    active,
-		"CSRF":      s.csrfToken(w, r),
-		"User":      nil,
-		"IsAdmin":   false,
-		"FlashOK":   "",
-		"FlashErr":  "",
-		"Year":      time.Now().Year(),
+		"Title":    title,
+		"SiteName": s.settings.GetDefault("site.name", "LDFRP"),
+		"Active":   active,
+		"CSRF":     s.csrfToken(w, r),
+		"User":     nil,
+		"IsAdmin":  false,
+		"FlashOK":  "",
+		"FlashErr": "",
+		"Year":     time.Now().Year(),
 		// 管理侧还是用户侧，导航按它切换
 		"AdminView": "0",
 		// 静态资源的版本标记：内容变了 URL 就变，浏览器不会用旧文件

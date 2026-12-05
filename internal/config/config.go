@@ -8,8 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"runtime"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -103,14 +103,13 @@ type Config struct {
 	//
 	// 机器上已有 nginx 之类占用 80/443 时，装节点时就要能改，
 	// 否则入口起不来、只能等装完再去控制台改。
-	BindPort       int
+	BindPort int
 	// AllowPorts 是 TCP / UDP 隧道可用的端口段，仅节点用
 	AllowPorts     string
 	VhostHTTPPort  int
 	VhostHTTPSPort int
 	EntryHTTPPort  int
 	EntryHTTPSPort int
-
 
 	// TunnelDomain 是隧道的域名后缀，例如 frp.example.com。
 	//
@@ -187,7 +186,6 @@ func (c *Config) DBPath() string {
 	return filepath.Join(c.DataDir, "ldfrp.db")
 }
 
-
 // AgentStateFile 返回客户端身份与配置的存放路径。
 func (c *Config) AgentStateFile() string {
 	return filepath.Join(c.DataDir, "agent-state.json")
@@ -222,35 +220,34 @@ func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("ldfrpd", flag.ContinueOnError)
 
 	var (
-		listen    = fs.String("listen", envOr("LDFRP_LISTEN", ""), "控制台监听地址，留空按是否有域名选 443 或 80")
-	httpListen = fs.String("http-listen", envOr("LDFRP_HTTP_LISTEN", ""), "明文监听地址，配了域名时用它接 80 端口")
-		dataDir   = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
+		listen     = fs.String("listen", envOr("LDFRP_LISTEN", ""), "控制台监听地址，留空按是否有域名选 443 或 80")
+		httpListen = fs.String("http-listen", envOr("LDFRP_HTTP_LISTEN", ""), "明文监听地址，配了域名时用它接 80 端口")
+		dataDir    = fs.String("data", envOr("LDFRP_DATA", ""), "数据目录，默认 ~/.ldfrp")
 		// 域名、ACME 邮箱、隧道后缀、下载源写在配置文件里，由首次启动的
 		// 交互引导填写。命令行只保留启动必需的参数。
 		confPath = fs.String("config", envOr("LDFRP_CONFIG", ""), "配置文件路径")
-		insecure  = fs.Bool("insecure", envBool("LDFRP_INSECURE"), "使用明文 HTTP（仅调试）")
-		demo      = fs.Bool("demo", envBool("LDFRP_DEMO"), "只启动界面，不加载 frps")
+		insecure = fs.Bool("insecure", envBool("LDFRP_INSECURE"), "使用明文 HTTP（仅调试）")
+		demo     = fs.Bool("demo", envBool("LDFRP_DEMO"), "只启动界面，不加载 frps")
 
-		mode       = fs.String("mode", envOr("LDFRP_MODE", "panel"), "运行角色：panel / node")
-		nodeMode   = fs.Bool("node", envBool("LDFRP_NODE"), "等价于 --mode node（便捷开关）")
-		panelURL   = fs.String("panel-url", envOr("LDFRP_PANEL_URL", ""), "控制台地址")
+		mode     = fs.String("mode", envOr("LDFRP_MODE", "panel"), "运行角色：panel / node")
+		nodeMode = fs.Bool("node", envBool("LDFRP_NODE"), "等价于 --mode node（便捷开关）")
+		panelURL = fs.String("panel-url", envOr("LDFRP_PANEL_URL", ""), "控制台地址")
 		// 节点和客户端共用 --token：语义按角色区分，
 		// 但形态一样（面板生成的一次性令牌），没必要用两个名字
-		tokenFlag   = fs.String("token", envOr("LDFRP_TOKEN", ""), "令牌：节点用部署令牌，客户端用绑定令牌")
-		nodeStat   = fs.Bool("node-status", false, "打印节点状态后退出")
+		tokenFlag = fs.String("token", envOr("LDFRP_TOKEN", ""), "令牌：节点用部署令牌，客户端用绑定令牌")
+		nodeStat  = fs.Bool("node-status", false, "打印节点状态后退出")
 
-		oncePair   = fs.Bool("once-pair", false, "绑定成功后立即退出")
-		forcePair  = fs.Bool("force-pair", false, "忽略本地已有身份，强制重新绑定")
+		oncePair  = fs.Bool("once-pair", false, "绑定成功后立即退出")
+		forcePair = fs.Bool("force-pair", false, "忽略本地已有身份，强制重新绑定")
 
 		bindPort   = fs.Int("bind-port", envInt("LDFRP_BIND_PORT", -1), "frps 服务端口")
-	allowPorts = fs.String("allow-ports", envOr("LDFRP_ALLOW_PORTS", ""), "给 TCP/UDP 隧道用的端口段，例如 30000-39999")
-	adminUser  = fs.String("admin-user", envOr("LDFRP_ADMIN_USER", "admin"), "管理员账号名")
-	adminPass  = fs.String("admin-password", envOr("LDFRP_ADMIN_PASSWORD", ""), "管理员初始密码；不填则首次启动时随机生成并打印")
+		allowPorts = fs.String("allow-ports", envOr("LDFRP_ALLOW_PORTS", ""), "给 TCP/UDP 隧道用的端口段，例如 30000-39999")
+		adminUser  = fs.String("admin-user", envOr("LDFRP_ADMIN_USER", "admin"), "管理员账号名")
+		adminPass  = fs.String("admin-password", envOr("LDFRP_ADMIN_PASSWORD", ""), "管理员初始密码；不填则首次启动时随机生成并打印")
 		vhostHTTP  = fs.Int("vhost-http-port", envInt("LDFRP_VHOST_HTTP_PORT", -1), "frps HTTP vhost 端口")
 		vhostHTTPS = fs.Int("vhost-https-port", envInt("LDFRP_VHOST_HTTPS_PORT", -1), "frps HTTPS vhost 端口")
 		entryHTTP  = fs.Int("entry-http-port", envInt("LDFRP_ENTRY_HTTP_PORT", -1), "节点 HTTP 入口端口")
 		entryHTTPS = fs.Int("entry-https-port", envInt("LDFRP_ENTRY_HTTPS_PORT", -1), "节点 HTTPS 入口端口")
-
 	)
 
 	if err := fs.Parse(args); err != nil {
@@ -273,18 +270,18 @@ func Load(args []string) (*Config, error) {
 		Listen:     strings.TrimSpace(*listen),
 		HTTPListen: strings.TrimSpace(*httpListen),
 		DataDir:    strings.TrimSpace(*dataDir),
-		Insecure:  *insecure,
-		Demo:      *demo,
+		Insecure:   *insecure,
+		Demo:       *demo,
 
-		Mode:       normalizeMode(*mode, *nodeMode),
-		NodeMode:   normalizeMode(*mode, *nodeMode) == ModeNode,
+		Mode:      normalizeMode(*mode, *nodeMode),
+		NodeMode:  normalizeMode(*mode, *nodeMode) == ModeNode,
 		PanelURL:  strings.TrimSpace(*panelURL),
-		NodeToken:   strings.TrimSpace(*tokenFlag),
+		NodeToken: strings.TrimSpace(*tokenFlag),
 
-		NodeStatus: *nodeStat,
+		NodeStatus:  *nodeStat,
 		DeviceToken: strings.TrimSpace(*tokenFlag),
-		OncePair:   *oncePair,
-		ForcePair:  *forcePair,
+		OncePair:    *oncePair,
+		ForcePair:   *forcePair,
 
 		BindPort:       *bindPort,
 		AllowPorts:     strings.TrimSpace(*allowPorts),
@@ -330,7 +327,6 @@ func Load(args []string) (*Config, error) {
 
 	// 监听地址允许为空：域名可能来自面板设置，要等数据库读出来才知道
 	// 该不该收在 443。真正的默认值在 main 里定，这里只保证不是空跑。
-
 
 	// 面板的访问域名有两种用法，分开看：
 	//

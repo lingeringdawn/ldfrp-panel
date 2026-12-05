@@ -1,9 +1,9 @@
 package store
 
 import (
-	"errors"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -71,9 +71,9 @@ const tunnelColumns = `id, user_id, node_id, device_id, name, type, local_ip, lo
 
 func scanTunnel(row interface{ Scan(...any) error }) (*Tunnel, error) {
 	var (
-		t                 Tunnel
-		useEnc, useComp   int
-		enabled           int
+		t               Tunnel
+		useEnc, useComp int
+		enabled         int
 	)
 
 	err := row.Scan(
@@ -334,6 +334,7 @@ func (r *Tunnels) SetEnabled(ctx context.Context, id int64, enabled bool) error 
 
 	return err
 }
+
 // FindByHost 按访问域名找隧道。HTTPS 隧道透传前用它确认域名真实存在。
 func (r *Tunnels) FindByHost(ctx context.Context, domain string) (*Tunnel, error) {
 	row := r.db.QueryRowContext(ctx,

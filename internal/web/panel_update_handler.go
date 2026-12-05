@@ -68,8 +68,18 @@ func (s *Server) panelUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, flashOK, "已经是最新版本（"+s.version+"）")
 
 	case -1:
-		// 有新版本：把版本号存起来，应用的时候只认这一个，避免重复查
-		_ = s.settings.Set(ctx, "panel.update_pending", rel.Tag)
+		// 有新版本：把版本号存起来，应用的时候只认这一个，避免重复查。
+		//
+		// 存不进去就不要提示「可以更新」——那样点下去只会找不到待更新版本。
+		if err := s.settings.Set(ctx, "panel.update_pending", rel.Tag); err != nil {
+			s.log.Error("记录待更新版本失败", "err", err, "tag", rel.Tag)
+
+			setFlash(w, flashErr, "发现新版本 "+rel.Tag+"，但记录待更新版本失败，暂时无法自动更新")
+			s.renderAfter(w, r, "/admin/settings")
+
+			return
+		}
+
 		setFlash(w, flashOK, "发现新版本 "+rel.Tag+"，确认后点「立即更新」")
 
 	default:
@@ -132,6 +142,8 @@ func (s *Server) panelUpdateApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 清掉待更新标记。这里失败不要紧：新版本已经在跑了，
+	// 标记留着也只是下次检查更新时被覆盖。
 	_ = s.settings.Set(ctx, "panel.update_pending", "")
 
 	s.log.Info("面板已更新，准备退出等待服务管理器拉起", "from", s.version, "to", tag)

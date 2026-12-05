@@ -22,9 +22,6 @@ import (
 // timezoneSettingKey 是设置里的键名。
 const timezoneSettingKey = "site.timezone"
 
-
-
-
 // 常用时区，给设置页的下拉框用。
 //
 // 不铺全部 IANA 列表：这里的目标场景是自建穿透面板，

@@ -2,14 +2,13 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
-	"strings"
 	"runtime"
+	"strings"
 )
 
 // 指令执行：更新到新版本、换一套身份。
@@ -207,8 +206,6 @@ func pairWithToken(ctx context.Context, client *Client, stateStore *StateStore,
 
 	return nil
 }
-
-var _ = json.Marshal
 
 // handleUninstall 在设备上执行卸载。
 //

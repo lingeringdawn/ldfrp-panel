@@ -1,21 +1,20 @@
 package agent
 
 import (
-	"github.com/fatedier/frp/pkg/config/types"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/fatedier/frp/pkg/config/types"
 	"log/slog"
 	"os"
 	"runtime"
 	"sync"
 
 	"github.com/fatedier/frp/client"
-	frpconfig "github.com/fatedier/frp/pkg/config"
 	"github.com/fatedier/frp/pkg/config/source"
-	"github.com/fatedier/frp/pkg/policy/security"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/policy/security"
 )
 
 // runner 管理内嵌 frpc 的生命周期。
@@ -294,5 +293,3 @@ func MachineID(dataDir string) string {
 
 	return id
 }
-
-var _ = frpconfig.LoadClientConfig

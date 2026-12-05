@@ -17,8 +17,8 @@ import (
 // Spec 是控制台下发的隧道配置。
 type Spec struct {
 	// Version 变化时客户端才重建 frpc
-	Version int    `json:"version"`
-	Node    *Node  `json:"node"`
+	Version int      `json:"version"`
+	Node    *Node    `json:"node"`
 	Tunnels []Tunnel `json:"tunnels"`
 }
 

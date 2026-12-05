@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -57,8 +56,8 @@ type PendingTXT struct {
 	// Created 是本次申请的发起时间
 	Created time.Time
 
-	order     *acme.Order
-	authzURLs []string
+	order      *acme.Order
+	authzURLs  []string
 	challenges map[string]*pendingAuthz // authzURL → 域名与它的 dns-01 challenge
 }
 
@@ -470,5 +469,3 @@ func (d *DNSIssuer) saveCert(cert *tls.Certificate) error {
 
 	return os.WriteFile(filepath.Join(dir, "privkey.pem"), keyPEM, 0o600)
 }
-
-var _ = pkix.Name{}

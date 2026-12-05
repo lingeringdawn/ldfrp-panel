@@ -64,10 +64,10 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 			"Device":     d,
 			"Tunnels":    len(ts),
 			"TunnelList": tunnelRows,
-			"Online":   d.Online(store.NodeOnlineWindow),
-			"Revoked":  d.RevokedAt != nil,
-			"Disabled": d.Disabled(),
-			"LastSeen": humanAgo(d.LastSeenAt),
+			"Online":     d.Online(store.NodeOnlineWindow),
+			"Revoked":    d.RevokedAt != nil,
+			"Disabled":   d.Disabled(),
+			"LastSeen":   humanAgo(d.LastSeenAt),
 			// 客户端版本落后于面板时提示更新
 			"Outdated": d.AgentVersion != "" && d.AgentVersion != s.version,
 		})
@@ -90,7 +90,6 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	limit := s.deviceLimit(r)
 	d["Limit"] = limit
 	d["CanAdd"] = limit < 0 || len(list) < limit
-
 
 	s.render(w, r, http.StatusOK, "devices", d)
 }
@@ -393,8 +392,6 @@ func (s *Server) deviceLimit(r *http.Request) int {
 	return q.DeviceLimit
 }
 
-
-
 // agentTarget 由设备上报的平台推出下载路径的 {os}/{arch}。
 //
 // 设备在注册时上报的是 "linux/amd64" 这种形式；缺信息时按 linux/amd64 兜底，
@@ -411,6 +408,7 @@ func agentTarget(dev *store.Device) string {
 
 	return parts[0] + "/" + parts[1]
 }
+
 // deviceUninstall 卸载这台设备上的客户端。
 //
 // 在线直接下发——它自己就是那把要拆的工具，没必要让用户再复制命令；
@@ -463,6 +461,7 @@ func (s *Server) deviceUninstall(w http.ResponseWriter, r *http.Request) {
 
 	http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
 }
+
 // fallbackHint 说明为什么没能直接下发指令。
 //
 // 「在线」有两个意思：心跳还在（设备活着），控制通道通着（能立刻指挥）。
@@ -477,6 +476,7 @@ func (s *Server) fallbackHint(dev *store.Device) (title, hint string) {
 	return "设备当前不在线，需要在那台机器上执行",
 		"设备连不上面板，无法直接下发指令。"
 }
+
 // deviceToggle 停用或恢复一台设备。
 //
 // 停用不是撤销：身份和配置都留着，心跳会告诉客户端把 frpc 停下来，

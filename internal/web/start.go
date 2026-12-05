@@ -22,7 +22,6 @@ func (s *Server) Start(ctx context.Context) error {
 		errc = make(chan error, 2)
 	)
 
-
 	serve := func(addr string, useTLS bool, handler http.Handler) error {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
@@ -298,6 +297,7 @@ func addrPort(addr string) string {
 
 	return addr[i+1:]
 }
+
 // addrPortSuffix 返回该显示在地址里的端口后缀，标准端口省掉。
 func addrPortSuffix(addr, scheme string) string {
 	port := addrPort(addr)
@@ -311,6 +311,7 @@ func addrPortSuffix(addr, scheme string) string {
 
 	return ":" + port
 }
+
 // startInternalHandler 在回环地址上开一个端口，只服务 /api/frp/plugin。
 //
 // frps 与面板同进程，但它是按「外部 HTTP 插件」的协议来问的，所以要

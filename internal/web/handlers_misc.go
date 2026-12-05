@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -426,5 +425,3 @@ func humanDuration(d time.Duration) string {
 
 	return fmt.Sprintf("%d 小时", m/60)
 }
-
-var _ = errors.Is

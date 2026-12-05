@@ -24,8 +24,8 @@ type Spec struct {
 	// 由入口反代过来，不必暴露在公网。
 	VhostBindAddr string `json:"vhost_bind_addr"`
 
-	VhostHTTPPort  int `json:"vhost_http_port"`
-	VhostHTTPSPort int `json:"vhost_https_port"`
+	VhostHTTPPort  int    `json:"vhost_http_port"`
+	VhostHTTPSPort int    `json:"vhost_https_port"`
 	AllowPorts     string `json:"allow_ports"`
 	FrpToken       string `json:"frp_token"`
 

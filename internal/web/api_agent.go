@@ -1,16 +1,15 @@
 package web
 
 import (
-	"crypto/sha256"
-	"strconv"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"github.com/lingeringdawn/ldfrp-panel/internal/frpc"
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
 
@@ -133,16 +132,16 @@ type agentHeartbeatReq struct {
 //
 // 字段名与 frpc 的配置一一对应，客户端可以直接拼成 TOML。
 type AgentTunnel struct {
-	Name       string `json:"name"`
-	Type       string `json:"type"`
-	LocalIP    string `json:"local_ip"`
-	LocalPort  int    `json:"local_port"`
-	RemotePort int    `json:"remote_port,omitempty"`
-	Domain     string `json:"domain,omitempty"`
-	Locations  string `json:"locations,omitempty"`
-	HostHeader string `json:"host_header,omitempty"`
-	Encryption bool   `json:"use_encryption"`
-	Compression bool  `json:"use_compression"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	LocalIP     string `json:"local_ip"`
+	LocalPort   int    `json:"local_port"`
+	RemotePort  int    `json:"remote_port,omitempty"`
+	Domain      string `json:"domain,omitempty"`
+	Locations   string `json:"locations,omitempty"`
+	HostHeader  string `json:"host_header,omitempty"`
+	Encryption  bool   `json:"use_encryption"`
+	Compression bool   `json:"use_compression"`
 
 	// BandwidthLimit 是这条隧道的出方向限速，形如 "256KB"。
 	// 空表示不限。frp 只有单值限速，入方向那个字段不参与。
@@ -151,9 +150,9 @@ type AgentTunnel struct {
 
 // AgentNode 是客户端要连的节点信息。
 type AgentNode struct {
-	Addr      string `json:"addr"`
-	BindPort  int    `json:"bind_port"`
-	FrpToken  string `json:"frp_token"`
+	Addr     string `json:"addr"`
+	BindPort int    `json:"bind_port"`
+	FrpToken string `json:"frp_token"`
 }
 
 // agentHeartbeatResp 带回节点与隧道配置。
@@ -362,7 +361,6 @@ func derefString(v *string) string {
 }
 
 // 引用 frpc 包，客户端配置格式与这里保持一致。
-var _ = frpc.Render
 
 // bandwidthQuantity 把 kbps 换算成 frp 认的限速字符串。
 //

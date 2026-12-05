@@ -2,27 +2,27 @@ package store
 
 import (
 	"context"
-	"strings"
 	"fmt"
+	"strings"
 	"time"
 )
 
 // Node 是一个 frps 实例。
 type Node struct {
-	ID             int64
-	Name           string
-	IP             string
-	BindPort       int
-	VhostHTTPPort  int
-	VhostHTTPSPort int
-	AllowPorts     string
-	FrpToken       string
-	MaxLevel       int
-	Enabled        bool
-	IsLocal        bool
+	ID              int64
+	Name            string
+	IP              string
+	BindPort        int
+	VhostHTTPPort   int
+	VhostHTTPSPort  int
+	AllowPorts      string
+	FrpToken        string
+	MaxLevel        int
+	Enabled         bool
+	IsLocal         bool
 	PublicHTTPPort  int
 	PublicHTTPSPort int
-	CreatedAt      string
+	CreatedAt       string
 
 	// VhostBindAddr 是 vhost 端口的监听地址（不入库，由调用方设置）
 	VhostBindAddr string
@@ -31,18 +31,17 @@ type Node struct {
 	//
 	// 节点启动时用部署令牌注册，之后每 30 秒心跳一次。
 	// 控制台靠 heartbeat_at 判断在线，靠 applied_version 判断配置是否同步。
-	Hostname     string
-	PublicIP     string
-	NodeVersion  string
-	HeartbeatAt  *string
-	FrpsRunning  bool
+	Hostname    string
+	PublicIP    string
+	NodeVersion string
+	HeartbeatAt *string
+	FrpsRunning bool
 
 	// EntryHTTPPort / EntryHTTPSPort 是节点对外入口的端口，
 	// 0 表示不启用该入口。机器上已有 nginx 之类占用 80/443 时，
 	// 部署阶段就要能改成别的端口。
 	EntryHTTPPort  int
 	EntryHTTPSPort int
-
 
 	// SubdomainLength 是自动生成子域名时用的长度。0 表示用默认值。
 	SubdomainLength int
@@ -167,9 +166,9 @@ const nodeColumns = `id, name, ip, bind_port, vhost_http_port, vhost_https_port,
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var (
-		n              Node
-		enabled        int
-		isLocal        int
+		n       Node
+		enabled int
+		isLocal int
 	)
 
 	var frpsRunning int
@@ -305,8 +304,6 @@ func (r *Nodes) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
-
-
 // ShareURL 拼出隧道的访问地址。
 //
 // 端口规则：标准端口（80/443）不写端口；节点声明了对外端口优先；
@@ -354,6 +351,7 @@ func (r *Nodes) SetDomainSuffix(ctx context.Context, id int64, suffix string) er
 
 	return err
 }
+
 // SetLiveEntries 记录节点上报的实际入口端口。
 func (r *Nodes) SetLiveEntries(ctx context.Context, id int64, httpPort, httpsPort int) error {
 	_, err := r.db.ExecContext(ctx,
@@ -362,6 +360,7 @@ func (r *Nodes) SetLiveEntries(ctx context.Context, id int64, httpPort, httpsPor
 
 	return err
 }
+
 // RotateFrpToken 换掉节点的 frp 认证令牌，并把配置版本推进一格。
 //
 // frp 的 token 是整台 frps 共用的，没有「按设备撤销」这回事。要让

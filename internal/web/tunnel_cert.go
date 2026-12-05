@@ -1,10 +1,10 @@
 package web
 
 import (
-	"time"
 	"context"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // 隧道证书的设置与操作。
@@ -29,7 +29,6 @@ type certPendingView struct {
 	RecordShort string
 	Values      []string
 }
-
 
 // certSuffixOf 按节点 ID 取出它该用的后缀。
 func (s *Server) certSuffixOf(ctx context.Context, nodeID int64) (string, error) {
@@ -229,4 +228,3 @@ func (s *Server) tunnelCertClear(w http.ResponseWriter, r *http.Request) {
 func (s *Server) redirectNodes(w http.ResponseWriter, r *http.Request) {
 	s.renderAfter(w, r, "/admin/nodes")
 }
-

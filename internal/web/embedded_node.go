@@ -50,7 +50,6 @@ func (s *Server) LocalEnabled() bool {
 	return s.settings.Bool(setLocalEnabled, false)
 }
 
-
 // LocalRunning 报告本机节点当前是否在跑。
 func (s *Server) LocalRunning() bool {
 	s.local.mu.Lock()
@@ -260,9 +259,9 @@ func (s *Server) ensureLocalNode(ctx context.Context) (*store.Node, error) {
 
 	if n == nil {
 		n = &store.Node{
-			Name:    "本机",
-			Enabled: true,
-			IsLocal: true,
+			Name:     "本机",
+			Enabled:  true,
+			IsLocal:  true,
 			MaxLevel: 99,
 		}
 
@@ -375,8 +374,6 @@ func settingInt(s *Server, key string, fallback int) int {
 	return n
 }
 
-
-
 // 本机节点的启用与端口设置。
 //
 // 保存后立即生效：不需要重启面板，也不需要去那台机器上做任何事。
@@ -412,6 +409,7 @@ func (s *Server) nodeLocalSave(w http.ResponseWriter, r *http.Request) {
 
 	s.renderAfter(w, r, "/admin/nodes")
 }
+
 // panelHostForNode 返回面板自己的访问域名，供入口分流用。
 //
 // 用配置文件里 domain 那个；没配就返回空，此时入口会把所有请求都当面板
@@ -423,6 +421,7 @@ func (s *Server) panelHostForNode() string {
 
 	return store.NormalizeDomain(s.cfg.Domain)
 }
+
 // markLocalApplied 记录本机节点已经用上了当前配置。
 //
 // 独立节点靠心跳把「已生效的版本」报给面板，本机节点没有心跳这条链路，
@@ -438,6 +437,7 @@ func (s *Server) markLocalApplied(ctx context.Context, n *store.Node) {
 		return
 	}
 }
+
 // portFromAddr 取出监听地址里的端口号，取不到时返回 0。
 func portFromAddr(addr string) int {
 	i := strings.LastIndex(addr, ":")
@@ -452,6 +452,7 @@ func portFromAddr(addr string) int {
 
 	return port
 }
+
 // StartLocalHeartbeat 给本机节点跑一个和远端节点一样的心跳周期。
 //
 // 本机节点是面板自己起的 frps，不走 HTTP 心跳。但周期里要做的三件事

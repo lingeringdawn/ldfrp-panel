@@ -1,12 +1,12 @@
 package web
 
 import (
-	"os"
-	"time"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/store"
 )
@@ -57,10 +57,10 @@ func (s *Server) adminUsersPage(w http.ResponseWriter, r *http.Request) {
 		count, _ := s.tunnels.CountByUser(ctx, u.ID)
 
 		rows = append(rows, map[string]any{
-			"User":    u,
-			"Tunnels": count,
-			"Over":    u.OverTraffic(),
-			"Remain":  u.RemainingMB(),
+			"User":       u,
+			"Tunnels":    count,
+			"Over":       u.OverTraffic(),
+			"Remain":     u.RemainingMB(),
 			"Limit":      u.TunnelLimit,
 			"GroupLabel": labels[u.GroupName],
 		})
@@ -239,13 +239,13 @@ func (s *Server) adminGroupSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	g := &store.Group{
-		Name:          name,
-		TunnelLimit:   atoiOr(r.PostFormValue("tunnel_limit"), 5),
-		DeviceLimit:   atoiOr(r.PostFormValue("device_limit"), 3),
+		Name:           name,
+		TunnelLimit:    atoiOr(r.PostFormValue("tunnel_limit"), 5),
+		DeviceLimit:    atoiOr(r.PostFormValue("device_limit"), 3),
 		TrafficLimitMB: int64(atoiOr(r.PostFormValue("traffic_limit_mb"), 1024)),
-		InboundKbps:   atoiOr(r.PostFormValue("inbound_kbps"), 0),
-		OutboundKbps:  atoiOr(r.PostFormValue("outbound_kbps"), 0),
-		Level:         atoiOr(r.PostFormValue("level"), 10),
+		InboundKbps:    atoiOr(r.PostFormValue("inbound_kbps"), 0),
+		OutboundKbps:   atoiOr(r.PostFormValue("outbound_kbps"), 0),
+		Level:          atoiOr(r.PostFormValue("level"), 10),
 	}
 
 	existing, err := s.groups.Find(ctx, name)

@@ -5,7 +5,6 @@ import (
 	"sort"
 
 	"github.com/lingeringdawn/ldfrp-panel/internal/diag"
-	"github.com/lingeringdawn/ldfrp-panel/internal/selfcheck"
 )
 
 // 自检页。
@@ -93,5 +92,3 @@ func splitChecks(checks []diag.Check) (problems, passed []diag.Check) {
 
 	return problems, passed
 }
-
-var _ = selfcheck.RunPanel
