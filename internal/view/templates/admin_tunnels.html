@@ -1,0 +1,50 @@
+{{define "content"}}
+<section class="card">
+  <h1 class="card-title">隧道</h1>
+  <p class="hint">所有用户创建的隧道，共 {{.Total}} 条。修改或删除只影响这一条隧道，不会动到用户的设备。</p>
+
+  <table class="table" data-sortable>
+    <thead>
+      <tr>
+        <th>名称</th><th>用户</th><th>类型</th><th>节点</th><th>设备</th><th>状态</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {{range .Tunnels}}
+      <tr>
+        <td>
+          {{.Tunnel.Name}}
+          {{if not .Tunnel.Enabled}}<span class="pill off" style="font-size:10.5px">已停用</span>{{end}}
+        </td>
+        <td>{{.Owner}}</td>
+        <td><span class="pill">{{.TypeLabel}}</span></td>
+        <td>{{.NodeName}}</td>
+        <td>{{if .DeviceName}}{{.DeviceName}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td>
+          {{if .Running}}<span class="pill ok">运行中</span>
+          {{else if .Bound}}<span class="pill">待启动</span>
+          {{else}}<span class="pill off">未绑定设备</span>{{end}}
+        </td>
+        <td class="right">
+          <form method="post" action="/tunnels/{{.Tunnel.ID}}/toggle" class="inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="back" value="/admin/tunnels">
+            {{if .Tunnel.Enabled}}
+            <button class="btn ghost sm" type="submit" title="停用后不再下发到设备，配置保留">停用</button>
+            {{else}}
+            <button class="btn ghost sm" type="submit" title="重新启用这条隧道">启用</button>
+            {{end}}
+          </form>
+          <form method="post" action="/tunnels/{{.Tunnel.ID}}/delete" class="inline"
+                data-confirm="确定删除这条隧道？只删这一条，不影响用户的设备。">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="back" value="/admin/tunnels">
+            <button class="btn danger sm" type="submit">删除</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

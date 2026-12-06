@@ -23,13 +23,12 @@
   {{if not .HasAnySuffix}}
   <div class="flash warn">
     HTTP / HTTPS 隧道需要一个域名后缀才能访问，现在所有节点都还没填。
-    {{if .IsAdmin}}到 <a href="/admin/nodes">节点</a> 页编辑对应节点，填上它该用的后缀（比如 <code>node1.example.com</code>），再把该后缀的泛解析指向那台机器。{{else}}需要管理员配置，配好之后这两类隧道才能用。{{end}}
+        <p class="hint">需要管理员配置，配好之后这两类隧道才能用。</p>
     TCP / UDP 隧道按「地址:端口」访问，不受影响。
   </div>
   {{else}}
   <p class="hint" style="margin:0 0 10px">
     隧道的证书由公信 CA 签发，访问者不需要装任何东西。
-    {{if .IsAdmin}}每台节点用自己的域名后缀，证书在 <a href="/admin/settings#tunnel-cert">设置</a> 里按节点申请。{{end}}
   </p>
   {{end}}
 
@@ -167,16 +166,6 @@
           </td>
           <td class="right">
 
-            {{if $.IsAdmin}}
-            <form method="post" action="/tunnels/{{.Tunnel.ID}}/toggle" class="inline">
-              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-              {{if .Enabled}}
-              <button class="btn ghost sm" type="submit" title="停用后不再下发到设备，配置保留">停用</button>
-              {{else}}
-              <button class="btn ghost sm" type="submit" title="重新启用这条隧道">启用</button>
-              {{end}}
-            </form>
-            {{end}}
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/delete" class="inline"
                   data-confirm="确定删除这条隧道？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

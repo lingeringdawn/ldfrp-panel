@@ -115,6 +115,32 @@ func (r *Tunnels) ListByUser(ctx context.Context, userID int64) ([]*Tunnel, erro
 	return out, rows.Err()
 }
 
+// ListAll 返回所有用户的隧道，管理侧用。
+//
+// 用户侧只该看到自己的，这里不加任何过滤——调用方必须自己确认
+// 是管理员再进来。
+func (r *Tunnels) ListAll(ctx context.Context) ([]*Tunnel, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+tunnelColumns+` FROM tunnels ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*Tunnel
+
+	for rows.Next() {
+		t, err := scanTunnel(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, t)
+	}
+
+	return out, rows.Err()
+}
+
 // ListByDevice 返回某台设备上启用的隧道，生成 frpc 配置时用。
 // ListByDevice 返回某台设备上的启用隧道。
 //

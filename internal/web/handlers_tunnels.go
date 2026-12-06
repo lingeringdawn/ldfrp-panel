@@ -22,6 +22,19 @@ var (
 //
 // 直接拼 "tcp,udp,http" 是给机器看的，摆在下拉框旁边
 // 只会让人猜这是不是某种要填的配置值。
+// backPath 决定操作完成后回哪一页。
+//
+// 同一条隧道在用户侧和管理侧都能操作，表单带 back 说明是从哪边点进来的。
+// 只认白名单里的值：这是直接跳转目标，不能让请求随便指定去哪。
+func backPath(r *http.Request) string {
+	switch r.PostFormValue("back") {
+	case "/admin/tunnels":
+		return "/admin/tunnels"
+	default:
+		return "/tunnels"
+	}
+}
+
 func typeLabels(types []string) string {
 	names := make([]string, 0, len(types))
 
@@ -345,17 +358,20 @@ func (s *Server) tunnelDelete(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
 
 	tunnel, err := s.tunnels.Find(ctx, id)
-	if err != nil || tunnel.UserID != user.ID {
+	// 管理员可以删任何人的隧道（管理面板的隧道页走这条路径），
+	// 普通用户只能删自己的。err != nil 时 tunnel 是 nil，保持短路求值。
+	if err != nil || (tunnel.UserID != user.ID && !s.groups.IsAdmin(ctx, user.GroupName)) {
 		http.NotFound(w, r)
-
 		return
 	}
+
+	back := backPath(r)
 
 	if err := s.tunnels.Delete(ctx, id); err != nil {
 		s.log.Error("删除隧道失败", "err", err)
 		setFlash(w, flashErr, "删除失败")
 
-		s.renderAfter(w, r, "/tunnels")
+		s.renderAfter(w, r, back)
 
 		return
 	}
@@ -364,7 +380,7 @@ func (s *Server) tunnelDelete(w http.ResponseWriter, r *http.Request) {
 	s.notifyLocalNode()
 
 	setFlash(w, flashOK, "隧道已删除")
-	s.renderAfter(w, r, "/tunnels")
+	s.renderAfter(w, r, back)
 }
 
 // tunnelBind 把隧道绑定到某台设备，或解绑。
@@ -715,6 +731,7 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	back := backPath(r)
 	ctx := r.Context()
 	user := userFrom(r)
 
@@ -729,7 +746,7 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 	// 有没有在运行；隧道的 enabled 只是管理员临时下掉一条配置用的开关。
 	if !s.groups.IsAdmin(ctx, user.GroupName) {
 		setFlash(w, flashErr, "隧道启停由管理员负责，需要停止请在设备页停用")
-		s.renderAfter(w, r, "/tunnels")
+		s.renderAfter(w, r, back)
 
 		return
 	}
@@ -739,7 +756,7 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("切换隧道状态失败", "err", err)
 		setFlash(w, flashErr, "操作失败")
 
-		s.renderAfter(w, r, "/tunnels")
+		s.renderAfter(w, r, back)
 
 		return
 	}

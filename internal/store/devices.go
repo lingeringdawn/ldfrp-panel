@@ -95,6 +95,31 @@ func (r *Devices) ListByUser(ctx context.Context, userID int64) ([]*Device, erro
 	return out, rows.Err()
 }
 
+// ListAll 返回所有未撤销的设备，管理侧用。
+func (r *Devices) ListAll(ctx context.Context) ([]*Device, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+deviceColumns+` FROM devices
+		 WHERE revoked_at IS NULL
+		 ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*Device
+
+	for rows.Next() {
+		d, err := scanDevice(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, d)
+	}
+
+	return out, rows.Err()
+}
+
 // Find 按主键查设备。
 func (r *Devices) Find(ctx context.Context, id int64) (*Device, error) {
 	return scanDevice(r.db.QueryRowContext(ctx,

@@ -178,6 +178,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /profile", s.requireUser(s.profilePage))
 	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
 	s.mux.HandleFunc("POST /profile/email", s.requireUser(s.profileEmail))
+	s.mux.HandleFunc("GET /admin/tunnels", s.requireAdmin(s.adminTunnels))
 
 	// 设备
 	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))

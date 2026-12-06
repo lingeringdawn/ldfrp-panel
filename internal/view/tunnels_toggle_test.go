@@ -1,23 +1,20 @@
 package view
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 )
 
-// 隧道列表里「停用 / 启用」只该给管理员。
+// 用户面板里的隧道页对所有人一致：管理员看到的东西和普通用户完全一样，
+// 不多出任何按钮。
 //
-// 对使用者来说隧道能不能跑取决于绑定的设备，这个开关对他们没有意义，
-// 留着反而容易被误解成「停了隧道等于停了服务」。
-func TestTunnelsTemplateHidesToggleForNormalUser(t *testing.T) {
+// 要给隧道启停、删别人的隧道，走管理面板的 /admin/tunnels。
+func TestTunnelsTemplateSameForEveryone(t *testing.T) {
 	r, err := New(func() string { return "Asia/Shanghai" })
 	if err != nil {
 		t.Fatalf("构建渲染器失败：%v", err)
 	}
 
-	// 只给出判断权限和循环需要的字段，其余缺失的键会渲染成零值
-	// —— 这段断言只关心启停按钮在不在。
 	tunnel := map[string]any{
 		"Tunnel":    map[string]any{"ID": 1, "Name": "web"},
 		"TypeLabel": "HTTP",
@@ -34,41 +31,38 @@ func TestTunnelsTemplateHidesToggleForNormalUser(t *testing.T) {
 		"NextNodeName": "",
 	}
 
-	normal := map[string]any{}
-	for k, v := range base {
-		normal[k] = v
+	render := func(isAdmin bool) string {
+		d := map[string]any{}
+		for k, v := range base {
+			d[k] = v
+		}
+
+		d["IsAdmin"] = isAdmin
+
+		out, err := r.RenderString("tunnels", d)
+		if err != nil {
+			t.Fatalf("渲染失败（IsAdmin=%v）：%v", isAdmin, err)
+		}
+
+		return out
 	}
 
-	normal["IsAdmin"] = false
+	normal := render(false)
+	admin := render(true)
 
-	admin := map[string]any{}
-	for k, v := range base {
-		admin[k] = v
-	}
-
-	admin["IsAdmin"] = true
-
-	out, err := r.RenderString("tunnels", normal)
-	if err != nil {
-		t.Fatalf("渲染普通用户视图失败：%v", err)
-	}
-
-	if strings.Contains(out, "/toggle") {
+	if strings.Contains(normal, "/toggle") {
 		t.Error("普通用户不该看到隧道启停按钮")
 	}
 
-	if !strings.Contains(out, "/delete") {
-		t.Error("普通用户仍应能删除自己的隧道")
+	if strings.Contains(admin, "/toggle") {
+		t.Error("管理员在用户面板里也不该看到隧道启停按钮——两边必须一致")
 	}
 
-	out, err = r.RenderString("tunnels", admin)
-	if err != nil {
-		t.Fatalf("渲染管理员视图失败：%v", err)
+	if normal != admin {
+		t.Error("管理员和普通用户看到的隧道页应当完全一致")
 	}
 
-	if !strings.Contains(out, "/toggle") {
-		t.Error("管理员应能看到隧道启停按钮")
+	if !strings.Contains(normal, "/delete") {
+		t.Error("用户仍应能删除自己的隧道")
 	}
 }
-
-var _ = http.StatusOK
