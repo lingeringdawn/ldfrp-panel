@@ -11,10 +11,14 @@ import "strings"
 func agentStartCommand(platform, panelURL string) string {
 	switch {
 	case strings.HasPrefix(platform, "windows"):
-		// %LOCALAPPDATA% 和 %USERPROFILE% 用 cmd 的写法：这条是给用户
-		// 粘进 CMD 或者存成 .bat 的，PowerShell 里同样能识别。
-		return `"%LOCALAPPDATA%\ldfrp\ldfrpd.exe" --mode agent --panel-url ` +
-			panelURL + ` --data "%USERPROFILE%\.ldfrp"`
+		// 走安装时生成的启动器：它用 WScript.Shell.Run 的隐藏窗口模式拉起
+		// 客户端，不会弹黑框；参数（面板地址、数据目录）也都写在里面了，
+		// 用户不必记。
+		//
+		// 用 wscript 而不是直接把 exe 写在这里，还有一个原因：这条命令要能
+		// 原样粘进 PowerShell。PowerShell 里以引号开头的整行会被当成字符串，
+		// 直接写 "路径\ldfrpd.exe" --mode ... 会报「意外的标记」。
+		return `wscript "%LOCALAPPDATA%\ldfrp\start.vbs"`
 
 	case strings.HasPrefix(platform, "darwin"):
 		return `launchctl load ~/Library/LaunchAgents/com.ldfrp.agent.plist`

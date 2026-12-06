@@ -156,14 +156,37 @@ Say "绑定成功"
 # 用启动文件夹 + 隐藏窗口的快捷方式：计划任务要管理员权限，
 # 普通用户装不了。
 
+# 启动器写成 .vbs：直接放快捷方式的话，Windows 会给控制台程序开一个黑框，
+# 快捷方式的 WindowStyle 只能把它最小化，框还在——用户一关，进程就没了，
+# 面板上这台设备就变成离线。WScript.Shell.Run 的第二个参数传 0 才是真正的
+# 隐藏窗口，全程看不见。
+#
+# 编码用 UTF-16 LE 带 BOM：wscript 默认按系统 ANSI 代码页读脚本文件，
+# 用户名里有中文时路径会变成乱码，程序找不到。
+$launcher = Join-Path $installDir "start.vbs"
+
+# VBScript 里双引号是靠自己转义的：整个参数要当成一个字符串，
+# 所以开头和结尾都得是三个引号（一个开启字符串、一个转义出来的引号）。
+# 这里用单引号字符串拼，避免和 PowerShell 的双引号转义混在一起；
+# 换行用 [char] 拼，不写反引号——这段代码本身在 Go 的原始字符串里。
+$nl  = [string][char]13 + [string][char]10
+$vbs = ('Set sh = CreateObject("WScript.Shell")' + $nl +
+        'sh.Run """{0}"" --mode agent --panel-url {1} --data ""{2}""", 0, False' + $nl) -f ($exe, $Panel, $dataDir)
+
+# UTF-16 LE 带 BOM：wscript 默认按系统 ANSI 代码页读脚本文件，
+# 用户名里有中文时路径会变成乱码，程序找不到。
+[System.IO.File]::WriteAllText($launcher, $vbs, (New-Object System.Text.UnicodeEncoding $false, $true))
+
 $startup = [Environment]::GetFolderPath("Startup")
 $lnk = Join-Path $startup "LDFRP Agent.lnk"
 
+# 快捷方式指向 wscript，参数是启动器路径。这样改 start.vbs 就行，
+# 不必再去动启动文件夹里的东西。
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($lnk)
-$shortcut.TargetPath = $exe
-$shortcut.Arguments = "--mode agent --panel-url " + $Panel + " --data " + [char]34 + $dataDir + [char]34
-$shortcut.WindowStyle = 7          # 最小化，别弹黑框
+$shortcut.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
+$shortcut.Arguments = [char]34 + $launcher + [char]34
+$shortcut.WindowStyle = 7
 $shortcut.Description = "LDFRP 客户端"
 $shortcut.Save()
 
