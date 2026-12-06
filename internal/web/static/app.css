@@ -26,6 +26,10 @@
     --accent: var(--primary);
     --accent-soft: #b9a8f5;
     --danger: var(--err);
+
+    /* 滚动条滑块。--border 太淡，拖起来看不见；单独给一档中间色。 */
+    --scrollbar: #b3aac9;
+    --scrollbar-hover: #9a8fbb;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +49,9 @@
         --accent: var(--primary);
         --accent-soft: #5a4a9e;
 
+        --scrollbar: #4a4266;
+        --scrollbar-hover: #5f5580;
+
         /* 状态色原本没跟着主题走，深底上仍是浅色主题那套深绿深红，
          * 对比度只有 3:1 左右。换成各自的亮色版本，约 7:1。 */
         --ok: #4ade80;
@@ -55,6 +62,39 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* 滚动条跟着主题走。
+ *
+ * 不改的话深色主题下右侧会挂一条系统滚动条——浅色轨道配浅色滑块，
+ * 和整页深色背景格格不入。这里用一层中间色，亮暗两侧都能看清，
+ * 又不会像纯黑纯白那样抢眼。
+ *
+ * Firefox 用标准属性，Chromium 用伪元素；两套写在一起，各自生效。 */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+    background-clip: content-box;
+}
+*::-webkit-scrollbar-corner {
+    background: transparent;
+}
 
 /* hidden 属性必须真的生效。
  *
