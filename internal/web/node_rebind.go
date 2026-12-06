@@ -68,13 +68,13 @@ func (s *Server) nodeRebind(w http.ResponseWriter, r *http.Request) {
 
 // nodeRebindCommand 生成在节点上执行的一条命令，用来写入新密钥。
 //
-// 覆盖的是安装脚本用的默认数据目录 /var/lib/ldfrp。
+// 覆盖的是安装脚本用的默认数据目录 /var/lib/ldfrp-node。
 // 如果节点当初用 --data 换过位置，要自己改路径。
 func nodeRebindCommand(nodeID int64, key string) string {
 	state := fmt.Sprintf(`{"node_id":%d,"node_key":"%s"}`, nodeID, key)
 
 	return fmt.Sprintf(
-		`sudo mkdir -p /var/lib/ldfrp && printf '%%s' '%s' | sudo tee /var/lib/ldfrp/node-state.json >/dev/null && sudo systemctl restart ldfrpd-node`,
+		`sudo mkdir -p /var/lib/ldfrp-node && printf '%%s' '%s' | sudo tee /var/lib/ldfrp-node/node-state.json >/dev/null && sudo systemctl restart ldfrpd-node`,
 		state,
 	)
 }

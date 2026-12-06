@@ -171,9 +171,17 @@ if [ "$UNINSTALL" = "1" ]; then
         say "已删除 $BIN_DIR/ldfrpd"
     fi
 
-    if [ -d /var/lib/ldfrp ]; then
-        rm -rf /var/lib/ldfrp
-        say "已删除数据目录 /var/lib/ldfrp"
+      if [ -d /var/lib/ldfrp-node ]; then
+          rm -rf /var/lib/ldfrp-node
+          say "已删除数据目录 /var/lib/ldfrp-node"
+      fi
+
+      # 老版本装的节点把数据放在 /var/lib/ldfrp，和面板共用同一个目录。
+      # 那里可能还有面板的数据库和证书，只清属于节点的那个文件。
+      if [ -f /var/lib/ldfrp/node-state.json ]; then
+          rm -f /var/lib/ldfrp/node-state.json
+          say "已删除旧数据文件 /var/lib/ldfrp/node-state.json"
+      fi
     fi
 
     echo
@@ -332,6 +340,17 @@ trap - EXIT
 
 say "已安装 $BIN_DIR/ldfrpd"
 
+# 节点数据以前和面板放在同一个 /var/lib/ldfrp 下，从这台机器上卸节点会连
+# 面板的数据库一起删掉。改到单独目录。
+#
+# 首次按新方式安装时，把旧位置的状态迁过来——里面是节点自己的身份，
+# 丢了就得重新注册。
+if [ -f /var/lib/ldfrp/node-state.json ] && [ ! -f /var/lib/ldfrp-node/node-state.json ]; then
+    mkdir -p /var/lib/ldfrp-node
+    cp /var/lib/ldfrp/node-state.json /var/lib/ldfrp-node/node-state.json
+    say "已把节点状态迁移到 /var/lib/ldfrp-node"
+fi
+
 # ---- 服务 ----
 
 if [ -d /run/systemd/system ]; then
@@ -348,7 +367,7 @@ Wants=network-online.target
 Type=simple
 # 显式指定数据目录：systemd 系统服务没有 $HOME，
 # 让程序自己推会失败
-ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp --name=$NODE_NAME$PORTS
+ExecStart=$BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp-node --name=$NODE_NAME$PORTS
 Restart=always
 RestartSec=5s
 NoNewPrivileges=true
@@ -377,7 +396,7 @@ EOF
 else
     warn "没有 systemd，请自行托管这条命令："
     echo
-    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp --name=$NODE_NAME$PORTS"
+    echo "  $BIN_DIR/ldfrpd --node --panel-url=$PANEL --token=$TOKEN --data /var/lib/ldfrp-node --name=$NODE_NAME$PORTS"
     echo
 fi
 

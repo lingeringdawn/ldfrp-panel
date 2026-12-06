@@ -46,7 +46,7 @@ func (p *prober) checkDataDir() {
 			ID: "node-data-dir", Title: "节点的存放位置", Level: diag.LevelFail,
 			Detail: "没有确定的数据目录",
 			Cause:  "systemd 系统服务没有 $HOME，程序无法推断默认路径",
-			Fix:    []string{"启动时加 --data /var/lib/ldfrp", "安装脚本已默认传入，若是手写单元文件请补上"},
+			Fix:    []string{"启动时加 --data " + p.dataDir, "安装脚本已默认传入，若是手写单元文件请补上"},
 		})
 
 		return

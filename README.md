@@ -63,12 +63,20 @@ sudo rm -f /etc/systemd/system/ldfrpd-node.service
 sudo systemctl daemon-reload
 sudo pkill -f '^/usr/local/bin/ldfrpd --node' 2>/dev/null
 sudo rm -f /usr/local/bin/ldfrpd
-sudo rm -rf /var/lib/ldfrp
+sudo rm -rf /var/lib/ldfrp-node
 ```
 
 `pkill -f` 前面的 `^` 不能省。它让匹配锚定在命令行开头，只命中真正的节点进程；
 省掉 `^` 之后，执行这条命令的 shell 本身也含这段字符串，会被一起杀掉，后面的
 删除步骤就不会执行。
+
+节点数据在 `/var/lib/ldfrp-node`，与面板的 `/var/lib/ldfrp` 分开。早先的版本
+两者共用一个目录，那条 `rm -rf /var/lib/ldfrp` 会把同机面板的数据库和证书
+一起删掉。如果是从旧版本升上来的，旧位置的 `node-state.json` 可以单独删除：
+
+```sh
+sudo rm -f /var/lib/ldfrp/node-state.json
+```
 
 ### 设备客户端
 
@@ -80,6 +88,7 @@ sudo systemctl disable --now ldfrpd-agent 2>/dev/null
 rm -f ~/.config/systemd/user/ldfrpd-agent.service
 sudo rm -f /etc/systemd/system/ldfrpd-agent.service
 systemctl --user daemon-reload
+sudo systemctl daemon-reload
 pkill -f "^$HOME/.local/bin/ldfrpd --mode agent" 2>/dev/null
 rm -f ~/.local/bin/ldfrpd
 rm -rf ~/.ldfrp

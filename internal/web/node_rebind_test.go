@@ -23,7 +23,7 @@ func TestNodeRebindCommand(t *testing.T) {
 	}
 
 	// 要落到默认数据目录，并重启服务
-	for _, want := range []string{"/var/lib/ldfrp/node-state.json", "systemctl restart ldfrpd-node"} {
+	for _, want := range []string{"/var/lib/ldfrp-node/node-state.json", "systemctl restart ldfrpd-node"} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("命令里缺少 %q：%s", want, cmd)
 		}
