@@ -414,6 +414,12 @@ dl.kv dd .inline-edit input {
 .kv dd { margin: 0; }
 
 /* ---- 页脚 ---- */
+.footer .repo {
+    color: inherit;
+    text-decoration: none;
+}
+.footer .repo:hover { color: var(--primary); }
+
 .footer {
     border-top: 1px solid var(--border);
     padding: 20px 0;
