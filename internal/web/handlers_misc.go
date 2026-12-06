@@ -244,6 +244,25 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("读取流量失败", "err", err)
 	}
 
+	// 每条隧道是不是真的在跑，看的是它有没有出现在节点最近一次上报的
+	// 代理列表里。设备在线只说明客户端还活着——frpc 没连上节点、本地
+	// 服务没起、隧道被停用，代理都不会出现在 frps 上，隧道照样不通。
+	live := map[string]map[string]bool{}
+
+	for _, d := range devices {
+		if d.FrpUser == "" {
+			continue
+		}
+
+		if m, err := s.proxies.Running(ctx, d.FrpUser); err != nil {
+			s.log.Warn("读取代理存活记录失败", "err", err)
+
+			continue
+		} else {
+			live[d.FrpUser] = m
+		}
+	}
+
 	// 仪表盘只展示最近 5 条
 	rows := make([]map[string]any, 0, 5)
 
@@ -261,10 +280,15 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		running := false
 
 		if t.DeviceID != nil {
+			// frp 的代理名是「设备的 frp 用户名.隧道名」
 			for _, d := range devices {
-				if d.ID == *t.DeviceID && d.Online(90) {
-					running = true
+				if d.ID != *t.DeviceID || d.FrpUser == "" {
+					continue
 				}
+
+				running = live[d.FrpUser][d.FrpUser+"."+t.Name]
+
+				break
 			}
 		}
 

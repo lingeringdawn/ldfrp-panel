@@ -41,6 +41,10 @@ type Server struct {
 	deviceTokens *store.DeviceTokens
 	// trafficRec 把节点上报的累计流量换算成增量入库
 	trafficRec *store.TrafficRecorder
+
+	// proxies 记录每条代理最近一次出现在节点上报里的时间，
+	// 用来判断隧道此刻是不是真在跑（设备在线不算）
+	proxies *store.ProxySeen
 	// version 是程序版本，安装脚本按它决定下载哪个发布版本
 	version string
 	// binaries 缓存并分发节点与客户端程序
@@ -106,6 +110,7 @@ func New(
 		deployTokens: store.NewDeployTokens(db),
 		deviceTokens: store.NewDeviceTokens(db),
 		trafficRec:   store.NewTrafficRecorder(db),
+		proxies:      store.NewProxySeen(db),
 		version:      version,
 		sessions:     sessions,
 		view:         renderer,

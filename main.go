@@ -242,7 +242,7 @@ func run() error {
 
 	// ---- 后台维护 ----
 	go housekeeping(ctx, logger, db, settings, sessions,
-		store.NewLoginAttempts(db), store.NewDeployTokens(db))
+		store.NewLoginAttempts(db), store.NewDeployTokens(db), store.NewProxySeen(db))
 
 	// 下一步该干什么，这里说清楚。启动日志是部署者一定会看到的地方，
 	// 让他自己去猜「然后呢」不合适。
@@ -359,18 +359,19 @@ func housekeeping(
 	sessions *auth.Manager,
 	attempts *store.LoginAttempts,
 	tokens *store.DeployTokens,
+	proxies *store.ProxySeen,
 ) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 
-	runOnce(ctx, log, db, settings, sessions, attempts, tokens)
+	runOnce(ctx, log, db, settings, sessions, attempts, tokens, proxies)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			runOnce(ctx, log, db, settings, sessions, attempts, tokens)
+			runOnce(ctx, log, db, settings, sessions, attempts, tokens, proxies)
 		}
 	}
 }
@@ -383,6 +384,7 @@ func runOnce(
 	sessions *auth.Manager,
 	attempts *store.LoginAttempts,
 	tokens *store.DeployTokens,
+	proxies *store.ProxySeen,
 ) {
 	resetMonthlyTraffic(ctx, log, db, settings)
 
@@ -400,6 +402,11 @@ func runOnce(
 
 	if err := tokens.Cleanup(ctx); err != nil {
 		log.Warn("清理部署令牌失败", "err", err)
+	}
+
+	// 代理存活记录只用来判断「此刻在不在跑」，过期就没意义了
+	if err := proxies.Cleanup(ctx, 1); err != nil {
+		log.Warn("清理代理存活记录失败", "err", err)
 	}
 }
 

@@ -140,7 +140,7 @@
       <tbody>
       {{range .Tunnels}}
         <tr>
-          <td>{{.Tunnel.Name}}</td>
+          <td>{{.Tunnel.Name}}{{if not .Enabled}} <span class="pill off" style="font-size:10.5px">已停用</span>{{end}}</td>
           <td><span class="pill">{{.TypeLabel}}</span></td>
           <td class="mono">
             {{if .ShareURL}}
@@ -167,6 +167,7 @@
           </td>
           <td class="right">
 
+            {{if $.IsAdmin}}
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/toggle" class="inline">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               {{if .Enabled}}
@@ -175,6 +176,7 @@
               <button class="btn ghost sm" type="submit" title="重新启用这条隧道">启用</button>
               {{end}}
             </form>
+            {{end}}
             <form method="post" action="/tunnels/{{.Tunnel.ID}}/delete" class="inline"
                   data-confirm="确定删除这条隧道？">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

@@ -725,6 +725,14 @@ func (s *Server) tunnelToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 启停用归管理员。对使用者来说隧道能不能跑，取决于它绑定的设备
+	// 有没有在运行；隧道的 enabled 只是管理员临时下掉一条配置用的开关。
+	if !s.groups.IsAdmin(ctx, user.GroupName) {
+		setFlash(w, flashErr, "隧道启停由管理员负责，需要停止请在设备页停用")
+		s.renderAfter(w, r, "/tunnels")
+
+		return
+	}
 	want := !tunnel.Enabled
 
 	if err := s.tunnels.SetEnabled(ctx, id, want); err != nil {

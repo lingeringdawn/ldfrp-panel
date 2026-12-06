@@ -46,6 +46,25 @@ func (r *TrafficRecorder) Record(ctx context.Context, nodeID int64, stats []Prox
 
 	defer func() { _ = tx.Rollback() }()
 
+	// 这批代理此刻存在于 frps 上——顺手记下它们还活着。
+	// 和流量入库放同一个事务：一次心跳只开一次写，也不需要多查一遍。
+	//
+	// 这一步不能因为「没有流量」就跳过：一条空闲但连着客户端的隧道，
+	// 同样是运行中的。
+	seen := make([]ProxySeenEntry, 0, len(stats))
+
+	for _, s := range stats {
+		if s.Name == "" {
+			continue
+		}
+
+		seen = append(seen, ProxySeenEntry{Name: s.Name, FrpUser: s.FrpUser})
+	}
+
+	if err := NewProxySeen(r.db).touch(ctx, tx, nodeID, seen); err != nil {
+		return 0, 0, err
+	}
+
 	for _, s := range stats {
 		if s.Name == "" {
 			continue
