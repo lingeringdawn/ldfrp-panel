@@ -247,7 +247,11 @@ function ldNodeChange() {
 
     // 当前选中的类型被禁掉了就挪走，否则提交时会带一个用不了的值
     if (typeSel.selectedOptions.length === 0 || typeSel.selectedOptions[0].disabled) {
-        if (firstOK) typeSel.value = firstOK.value;
+        if (firstOK) {
+            typeSel.value = firstOK.value;
+            // 下拉是自定义组件，按钮上的文字要跟着变
+            typeSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
     }
 
     ldTypeChange();

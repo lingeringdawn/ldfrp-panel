@@ -227,6 +227,38 @@ input, select, textarea {
     width: 100%;
     transition: border-color .15s, box-shadow .15s;
 }
+
+/* 下拉框自己画。
+ *
+ * 原生 select 的箭头和展开后的列表由系统绘制：深色主题下框体已经是深底
+ * 浅字，箭头却还是系统那套，点开更是弹出一块纯白的列表，和页面完全脱节。
+ *
+ * appearance: none 去掉系统外观，箭头换成内联 SVG（跟着主题换颜色），
+ * option 也按主题着色——Chrome / Edge 认这个，Firefox 的列表仍是系统的，
+ * 但至少框体一致。
+ */
+select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    padding-right: 32px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%236b6480' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+}
+
+select option {
+    background: var(--surface);
+    color: var(--text);
+}
+
+@media (prefers-color-scheme: dark) {
+    select {
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23a19ab8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
+}
+
 input:focus, select:focus, textarea:focus {
     outline: none;
     border-color: var(--primary);
@@ -373,7 +405,82 @@ dl.kv dd .inline-edit input {
 .check input { width: auto; }
 td.right { text-align: right; white-space: nowrap; }
 td.right .inline + .inline { margin-left: 6px; }
-select.mini { width: auto; padding: 4px 8px; font-size: 13px; }
+/* 小号下拉：右边留出箭头的位置，否则文字会压在箭头上 */
+select.mini { width: auto; padding: 4px 26px 4px 8px; font-size: 13px; }
+
+/* 自定义下拉。
+ *
+ * 原生 select 展开后的列表由系统绘制，CSS 碰不到——深色主题下会弹出
+ * 一块纯白的列表，和页面完全脱节。所以脚本会把原生控件藏起来，在它
+ * 原位上画一个自己的。
+ *
+ * 原生 select 仍然留在 DOM 里：表单提交、:invalid 校验、外部脚本读
+ * .value 全都照旧；脚本没加载时它就是唯一的控件。 */
+.ldsel { position: relative; display: block; width: 100%; }
+
+.ldsel-btn {
+    font: inherit;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 32px 9px 11px;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: border-color .15s, box-shadow .15s;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%236b6480' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+}
+.ldsel-btn:hover { border-color: var(--primary); }
+.ldsel-btn:focus-visible {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(107, 78, 230, .14);
+}
+
+.ldsel-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 60;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
+    max-height: 264px;
+    overflow-y: auto;
+}
+.ldsel-list li {
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ldsel-list li:hover { background: var(--bg); }
+.ldsel-list li[aria-selected="true"] { color: var(--primary); font-weight: 600; }
+.ldsel-list li[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+
+/* 小号下拉跟着缩 */
+.ldsel.mini { width: auto; }
+.ldsel.mini .ldsel-btn { padding: 4px 26px 4px 8px; font-size: 13px; }
+
+@media (prefers-color-scheme: dark) {
+    .ldsel-btn {
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23a19ab8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
+}
 
 /* 部署命令 */
 pre.cmd {
