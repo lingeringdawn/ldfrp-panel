@@ -25,7 +25,15 @@ redistribution are permitted; commercial use is prohibited.
 
 第三方组件
 ----------
-Bootstrap 5 在运行时从 CDN 加载，遵循其原有的 MIT 许可。
-本仓库不内嵌任何第三方代码。
+本软件在编译时静态链接了第三方模块，其中最主要的是 frp
+（https://github.com/fatedier/frp，Apache-2.0）——节点与设备客户端
+本身就是它的 frps / frpc，面板也把它作为库嵌入。其余模块包括
+modernc.org/sqlite（BSD-3）、golang.org/x/crypto（BSD-3），
+以及经 frp 间接引入的 k8s.io/apimachinery（Apache-2.0）、
+google.golang.org/protobuf（BSD-3）、github.com/quic-go/quic-go（MIT）。
 
-本许可仅约束本仓库自身的代码。第三方组件仍受各自许可约束。
+各依赖的许可全文与版权声明见 THIRD_PARTY_LICENSES.md。完整依赖树见
+go.mod 与 go.sum。
+
+本许可仅约束本仓库自身的代码。第三方组件仍受各自许可约束——本许可
+不削减你依这些许可享有的任何权利。
