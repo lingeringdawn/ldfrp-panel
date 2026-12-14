@@ -109,7 +109,7 @@ func TestLogin2FAPage(t *testing.T) {
 		t.Error("缺少动态码输入框")
 	}
 
-	if !strings.Contains(out, "reset-2fa") {
+	if !strings.Contains(out, "-reset-2fa") {
 		t.Error("应当提示手机丢失时的恢复方式")
 	}
 }
