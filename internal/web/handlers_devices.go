@@ -125,12 +125,6 @@ func (s *Server) devicePairCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 配对令牌能让任意机器开始接收隧道配置。明文环境下会话可被嗅探，
-	// 拿到它就能把用户流量引到自己的机器上，所以直接不给。
-	if s.pairLocked(w) {
-		return
-	}
-
 	ctx := r.Context()
 	user := userFrom(r)
 
@@ -366,10 +360,6 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 	if err != nil || dev.UserID != user.ID {
 		http.NotFound(w, r)
 
-		return
-	}
-
-	if s.pairLocked(w) {
 		return
 	}
 
