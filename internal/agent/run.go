@@ -127,7 +127,9 @@ func handleEvent(ctx context.Context, client *Client, stateStore *StateStore,
 			Action      string `json:"action"`
 			Version     string `json:"version"`
 			DownloadURL string `json:"download_url"`
-			Token       string `json:"token"`
+			// DownloadSHA256 是更新包的期望内容哈希，空表示面板没给
+			DownloadSHA256 string `json:"download_sha256"`
+			Token          string `json:"token"`
 		}
 
 		if err := json.Unmarshal(ev.Data, &cmd); err != nil {
@@ -139,7 +141,7 @@ func handleEvent(ctx context.Context, client *Client, stateStore *StateStore,
 		switch cmd.Action {
 		case "update":
 			log.Info("收到更新指令", "version", cmd.Version)
-			return handleUpdate(ctx, client, state.Token, cmd.Version, cmd.DownloadURL, log)
+			return handleUpdate(ctx, client, state.Token, cmd.Version, cmd.DownloadURL, cmd.DownloadSHA256, log)
 
 		case "rebind":
 			log.Info("收到重新绑定指令")

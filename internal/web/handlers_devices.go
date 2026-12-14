@@ -279,10 +279,22 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 	// 先记为「已下发」，设备回报后再更新。状态显示在设备行里。
 	s.commands.set(id, "update", cmdPending, "", s.version)
 
-	if s.publishCommand(id, "update", map[string]any{
+	// 更新包的内容哈希一并下发。客户端原样比对，只检查「文件够不够大」
+	// 挡不住被换掉的整个文件。
+	payload := map[string]any{
 		"version":      s.version,
 		"download_url": s.publicURL(r) + "/dl/" + agentTarget(dev),
-	}) {
+	}
+
+	if target := strings.SplitN(agentTarget(dev), "/", 2); len(target) == 2 {
+		if sum, err := s.binaries.Sum(r.Context(), target[0], target[1]); err != nil {
+			s.log.Warn("计算更新包哈希失败，本次不带校验值", "err", err)
+		} else {
+			payload["download_sha256"] = sum
+		}
+	}
+
+	if s.publishCommand(id, "update", payload) {
 		s.renderAfter(w, r, "/devices")
 
 		return

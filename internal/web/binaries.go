@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +31,52 @@ type binaryStore struct {
 
 	mu       sync.Mutex
 	inflight map[string]*sync.WaitGroup
+
+	// sums 缓存每个文件的 sha256。算一次要读完整 25MB，不能每次更新都算。
+	sumMu sync.Mutex
+	sums  map[string]string
+}
+
+// Sum 返回 (goos, arch) 对应二进制的 sha256 十六进制值。
+//
+// 客户端拿它校验下载内容：只检查「文件大于 1MB」是不够的，中间人换掉
+// 整个文件同样能过。注意它只能挡住传输途中被替换——攻击者若能改面板
+// 的响应，就能把哈希一起改掉，那种情况需要签名，不是这里能解决的。
+func (b *binaryStore) Sum(ctx context.Context, goos, arch string) (string, error) {
+	path, err := b.ensure(ctx, goos, arch)
+	if err != nil {
+		return "", err
+	}
+
+	b.sumMu.Lock()
+	if v, ok := b.sums[path]; ok {
+		b.sumMu.Unlock()
+		return v, nil
+	}
+	b.sumMu.Unlock()
+
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+
+	sum := hex.EncodeToString(h.Sum(nil))
+
+	b.sumMu.Lock()
+	if b.sums == nil {
+		b.sums = map[string]string{}
+	}
+	b.sums[path] = sum
+	b.sumMu.Unlock()
+
+	return sum, nil
 }
 
 // Cleanup 删掉不属于当前版本的缓存。

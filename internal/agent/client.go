@@ -196,7 +196,7 @@ func (c *Client) Report(ctx context.Context, token string, req ReportRequest) er
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+token)
 
-	resp, err := http.DefaultClient.Do(httpReq)
+	resp, err := c.http.Do(httpReq)
 	if err != nil {
 		return err
 	}

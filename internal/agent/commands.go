@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -21,7 +23,7 @@ import (
 // 不在这里重启：客户端是作为系统服务跑的（systemd / launchd / 计划任务），
 // 退出后由服务管理器拉起新版本。自己 exec 自己要在三个平台上各写一套，
 // 而且替换文件时当前进程还占着它（Windows 上直接失败）。
-func handleUpdate(ctx context.Context, client *Client, token, version, downloadURL string, log *slog.Logger) bool {
+func handleUpdate(ctx context.Context, client *Client, token, version, downloadURL, wantSum string, log *slog.Logger) bool {
 	report := func(status, msg string) {
 		_ = client.Report(ctx, token, ReportRequest{
 			Action:  "update",
@@ -56,7 +58,7 @@ func handleUpdate(ctx context.Context, client *Client, token, version, downloadU
 	log.Info("开始下载新版本", "version", version, "url", downloadURL)
 	report("running", "正在下载新版本")
 
-	tmp, err := downloadTo(downloadURL, self)
+	tmp, err := downloadTo(downloadURL, self, wantSum)
 	if err != nil {
 		log.Error("下载新版本失败", "err", err)
 		report("failed", "下载失败："+err.Error())
@@ -109,7 +111,7 @@ func handleUpdate(ctx context.Context, client *Client, token, version, downloadU
 // downloadTo 把 URL 下到与目标同目录的临时文件。
 //
 // 同一分区才能保证后面的 Rename 是原子的；跨分区的 rename 会退化成复制。
-func downloadTo(url, near string) (string, error) {
+func downloadTo(url, near, wantSum string) (string, error) {
 	dir := dirOf(near)
 
 	tmp, err := os.CreateTemp(dir, ".update-*")
@@ -150,7 +152,9 @@ func downloadTo(url, near string) (string, error) {
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
-	n, err := io.Copy(tmp, resp.Body)
+	h := sha256.New()
+
+	n, err := io.Copy(io.MultiWriter(tmp, h), resp.Body)
 	if err != nil {
 		return "", err
 	}
@@ -158,6 +162,18 @@ func downloadTo(url, near string) (string, error) {
 	// 太小说明拿到的是错误页
 	if n < 1<<20 {
 		return "", fmt.Errorf("文件只有 %d 字节，不像是程序", n)
+	}
+
+	// 内容哈希由面板随指令下发。面板没给就拒绝安装——放行等于把这道
+	// 校验变成「可被省略的建议」，攻击者只要让指令里不带这个字段就行。
+	if wantSum == "" {
+		return "", fmt.Errorf("更新指令没有附带内容哈希，拒绝安装")
+	}
+
+	got := hex.EncodeToString(h.Sum(nil))
+
+	if !strings.EqualFold(got, wantSum) {
+		return "", fmt.Errorf("更新包校验失败：期望 %s，实际 %s", wantSum, got)
 	}
 
 	if err := tmp.Close(); err != nil {
