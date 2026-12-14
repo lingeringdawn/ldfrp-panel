@@ -100,6 +100,12 @@ func run() error {
 		"domain", orNone(cfg.Domain),
 	)
 
+	// 命令行维护动作：清掉某个账号的两步验证后退出。
+	// 需要在打开数据库之前拦住，否则会跑起完整的服务。
+	if cfg.Reset2FAUser != "" {
+		return resetTOTP(cfg)
+	}
+
 	db, err := store.Open(cfg.DBPath())
 	if err != nil {
 		return fmt.Errorf("初始化数据库失败：%w", err)
@@ -348,6 +354,31 @@ func setupCert(ctx context.Context, cfg *config.Config, srv *web.Server, log *sl
 			return &panelCert, nil
 		},
 	}, nil
+}
+
+// resetTOTP 清除某个账号的两步验证后退出。
+//
+// 手机丢了、认证器被删了，用户自己进不来，只能由部署者在本机执行。
+// 这是两步验证唯一的后门，所以必须能在没有面板界面的情况下用。
+func resetTOTP(cfg *config.Config) error {
+	db, err := store.Open(cfg.DBPath())
+	if err != nil {
+		return fmt.Errorf("打开数据库失败：%w", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	n, err := store.NewUsers(db).ResetTOTPByName(context.Background(), cfg.Reset2FAUser)
+	if err != nil {
+		return fmt.Errorf("清除失败：%w", err)
+	}
+
+	if n == 0 {
+		return fmt.Errorf("账号 %q 不存在", cfg.Reset2FAUser)
+	}
+
+	fmt.Printf("已清除 %s 的两步验证，下次登录只需密码。\n", cfg.Reset2FAUser)
+
+	return nil
 }
 
 // housekeeping 定期清理过期数据。

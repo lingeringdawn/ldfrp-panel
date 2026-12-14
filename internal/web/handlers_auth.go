@@ -170,7 +170,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := s.newPage(w, r, "登录", "")
-	d["RegistrationOpen"] = s.settings.Bool("registration.enabled", true)
+	d["RegistrationOpen"] = s.settings.Bool("registration.enabled", false)
 	d["Identifier"] = r.URL.Query().Get("identifier")
 
 	s.render(w, r, http.StatusOK, "login", d)
@@ -248,6 +248,12 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.clearLoginFailures(r.Context(), identifier, ip)
+
+	// 开了两步验证：密码正确只是第一步，先挂起等动态码。
+	// 这里不能建会话——建了就等于认证通过，第二步形同虚设。
+	if s.startTwoFA(w, r, user, safeNext(r.URL.Query().Get("next"))) {
+		return
+	}
 
 	sess, err := s.sessions.Create(r.Context(), user.ID, ip, r.UserAgent())
 	if err != nil {

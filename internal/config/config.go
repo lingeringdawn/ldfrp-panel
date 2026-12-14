@@ -88,6 +88,10 @@ type Config struct {
 	// NodeStatus 打印节点状态后退出。
 	NodeStatus bool
 
+	// Reset2FAUser 非空时执行「清除两步验证」后退出，不进任何正常流程。
+	// 放在这里而不是独立子命令：它需要读配置才知道数据库在哪。
+	Reset2FAUser string
+
 	// DeviceToken 是客户端首次绑定用的令牌。
 	DeviceToken string
 
@@ -247,6 +251,7 @@ func Load(args []string) (*Config, error) {
 		tokenFlag = fs.String("token", envOr("LDFRP_TOKEN", ""), "令牌：节点用部署令牌，客户端用绑定令牌")
 		nameFlag  = fs.String("name", envOr("LDFRP_NAME", ""), "节点名：留空则按控制台的编号命名")
 		nodeStat  = fs.Bool("node-status", false, "打印节点状态后退出")
+		reset2FA  = fs.String("reset-2fa", "", "清除指定账号的两步验证后退出")
 
 		oncePair  = fs.Bool("once-pair", false, "绑定成功后立即退出")
 		forcePair = fs.Bool("force-pair", false, "忽略本地已有身份，强制重新绑定")
@@ -290,10 +295,11 @@ func Load(args []string) (*Config, error) {
 		NodeToken: strings.TrimSpace(*tokenFlag),
 		NodeName:  strings.TrimSpace(*nameFlag),
 
-		NodeStatus:  *nodeStat,
-		DeviceToken: strings.TrimSpace(*tokenFlag),
-		OncePair:    *oncePair,
-		ForcePair:   *forcePair,
+		NodeStatus:   *nodeStat,
+		Reset2FAUser: strings.TrimSpace(*reset2FA),
+		DeviceToken:  strings.TrimSpace(*tokenFlag),
+		OncePair:     *oncePair,
+		ForcePair:    *forcePair,
 
 		BindPort:       *bindPort,
 		AllowPorts:     strings.TrimSpace(*allowPorts),

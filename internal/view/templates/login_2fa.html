@@ -1,0 +1,24 @@
+{{define "content"}}
+<section class="card" style="max-width:420px;margin:56px auto">
+  <h1 class="card-title">两步验证</h1>
+  <p class="hint">密码已通过。输入认证器里的 6 位动态码完成登录。</p>
+
+  <form method="post" action="/login/2fa{{if .Next}}?next={{.Next}}{{end}}" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <label class="field">
+      <span>动态码</span>
+      <input name="code" inputmode="numeric" autocomplete="one-time-code"
+             maxlength="6" pattern="[0-9]{6}" placeholder="000000" required autofocus>
+      <em class="hint">认证器里每 30 秒换一次</em>
+    </label>
+
+    <button class="btn primary" type="submit">验证并登录</button>
+  </form>
+
+  <p class="hint" style="margin-top:14px">
+    手机不在身边？联系管理员在服务器上执行
+    <code>ldfrpd reset-2fa -user &lt;账号&gt;</code> 清除两步验证，然后重新登录。
+  </p>
+</section>
+{{end}}

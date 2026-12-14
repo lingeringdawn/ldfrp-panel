@@ -179,7 +179,7 @@ var defaultSettings = map[string]string{
 	"site.timezone": "UTC",
 
 	// 注册
-	"registration.enabled":        "1",
+	"registration.enabled":        "0",
 	"registration.default_group":  "default",
 	"registration.default_status": "pending",
 	// 首个注册用户直接成为管理员并立即启用

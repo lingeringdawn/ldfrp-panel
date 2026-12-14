@@ -24,7 +24,7 @@ func (s *Server) registerPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.settings.Bool("registration.enabled", true) {
+	if !s.settings.Bool("registration.enabled", false) {
 		http.Error(w, "管理员未开放注册", http.StatusForbidden)
 
 		return
@@ -63,7 +63,7 @@ func (s *Server) registerSubmit(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusBadRequest, "register", d)
 	}
 
-	if !s.settings.Bool("registration.enabled", true) {
+	if !s.settings.Bool("registration.enabled", false) {
 		fail("管理员未开放注册")
 
 		return
@@ -342,6 +342,15 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 	d["Profile"] = user
 	// 显示中文组名，别把内部标识 admin 直接摆给用户
 	d["Group"] = s.groupDisplayName(r, user.GroupName)
+
+	// 两步验证区块的三种状态：未开始 / 已生成密钥待确认 / 已启用
+	d["TOTPEnabled"] = user.TOTPOn()
+	d["TOTPSecret"] = ""
+
+	if !user.TOTPOn() && user.TOTPSecret != "" {
+		d["TOTPSecret"] = user.TOTPSecret
+		d["TOTPURI"] = auth.TOTPURI(s.settings.GetDefault("site.name", "LDFRP"), user.Username, user.TOTPSecret)
+	}
 
 	s.render(w, r, http.StatusOK, "profile", d)
 }

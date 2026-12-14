@@ -24,11 +24,17 @@ type User struct {
 	TunnelLimit      int
 	BandwidthKbps    int
 	FrpUser          string
-	SSOSub           *string
-	SSOLogin         *string
-	LastLoginAt      *string
-	CreatedAt        string
-	UpdatedAt        string
+
+	// TOTPSecret 为空表示没有开启两步验证；TOTPEnabled 单独存一列，
+	// 用来区分「已生成密钥但还没确认」和「已启用」。
+	TOTPSecret  string
+	TOTPEnabled int
+
+	SSOSub      *string
+	SSOLogin    *string
+	LastLoginAt *string
+	CreatedAt   string
+	UpdatedAt   string
 }
 
 // 账号状态取值。
@@ -79,7 +85,7 @@ func NewUsers(db *DB) *Users { return &Users{db: db} }
 
 const userColumns = `id, username, email, password_hash, group_name, status,
 	traffic_limit_mb, traffic_used_mb, traffic_used_bytes, tunnel_limit, bandwidth_kbps,
-	frp_user, sso_sub, sso_login, last_login_at, created_at, updated_at`
+	frp_user, totp_secret, totp_enabled, sso_sub, sso_login, last_login_at, created_at, updated_at`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
@@ -87,7 +93,7 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	err := row.Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.GroupName, &u.Status,
 		&u.TrafficLimitMB, &u.TrafficUsedMB, &u.TrafficUsedBytes, &u.TunnelLimit, &u.BandwidthKbps,
-		&u.FrpUser, &u.SSOSub, &u.SSOLogin, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt,
+		&u.FrpUser, &u.TOTPSecret, &u.TOTPEnabled, &u.SSOSub, &u.SSOLogin, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -196,6 +202,42 @@ func (r *Users) Create(ctx context.Context, u *User) (int64, error) {
 // 邮箱只是资料，不参与登录（登录用用户名），也没有找回密码的入口，
 // 所以用户自己改不需要额外验证。但 users.email 上有唯一约束，
 // 冲突要由调用方先查再改。
+// TOTPOn 判断这个账号是否已经启用两步验证。
+func (u *User) TOTPOn() bool {
+	return u.TOTPEnabled == 1 && u.TOTPSecret != ""
+}
+
+// ResetTOTPByName 按账号名清除两步验证。命令行工具用。
+//
+// 返回受影响的行数，调用方据此判断账号是否存在。
+func (r *Users) ResetTOTPByName(ctx context.Context, username string) (int64, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE users SET totp_secret = '', totp_enabled = 0, updated_at = ?
+		WHERE username = ? COLLATE NOCASE
+	`, Now(), username)
+	if err != nil {
+		return 0, err
+	}
+
+	return res.RowsAffected()
+}
+
+// SetTOTP 写入两步验证的密钥与启用状态。
+//
+// 传空密钥表示清除（关闭两步验证，或管理员在命令行重置）。
+func (r *Users) SetTOTP(ctx context.Context, id int64, secret string, enabled bool) error {
+	flag := 0
+	if enabled {
+		flag = 1
+	}
+
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET totp_secret = ?, totp_enabled = ?, updated_at = ? WHERE id = ?`,
+		secret, flag, Now(), id)
+
+	return err
+}
+
 func (r *Users) SetEmail(ctx context.Context, id int64, email *string) error {
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE users SET email = ?, updated_at = ? WHERE id = ?`,

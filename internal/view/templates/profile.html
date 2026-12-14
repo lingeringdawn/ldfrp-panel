@@ -59,6 +59,65 @@
   </form>
 </section>
 
+<section class="card">
+  <h2 class="card-title">两步验证</h2>
+
+  {{if .TOTPEnabled}}
+  <p class="hint">已开启。登录时除密码外，还需要输入认证器里的 6 位动态码。</p>
+
+  <form method="post" action="/profile/2fa/disable" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <label class="field">
+      <span>当前密码</span>
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+
+    <label class="field">
+      <span>动态码</span>
+      <input name="code" inputmode="numeric" autocomplete="one-time-code"
+             maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+    </label>
+
+    <button class="btn danger" type="submit">关闭两步验证</button>
+  </form>
+
+  {{else if .TOTPSecret}}
+  <p class="hint">密钥已生成。用认证器扫下面的内容，再输入一次动态码完成开启。</p>
+
+  <dl class="kv">
+    <dt>密钥</dt>
+    <dd class="mono" data-copy="{{.TOTPSecret}}" title="点击复制">{{.TOTPSecret}}</dd>
+    <dt>链接</dt>
+    <dd class="mono" style="word-break:break-all">{{.TOTPURI}}</dd>
+  </dl>
+
+  <form method="post" action="/profile/2fa/enable" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <label class="field">
+      <span>动态码</span>
+      <input name="code" inputmode="numeric" autocomplete="one-time-code"
+             maxlength="6" pattern="[0-9]{6}" placeholder="000000" required autofocus>
+      <em class="hint">认证器里每 30 秒换一次</em>
+    </label>
+
+    <button class="btn primary" type="submit">确认开启</button>
+  </form>
+
+  {{else}}
+  <p class="hint">
+    开启后登录需要额外输入认证器里的动态码。密码泄露或会话被偷时，
+    对方仍然进不来。支持 Google Authenticator、Aegis、1Password 等任意 TOTP 应用。
+  </p>
+
+  <form method="post" action="/profile/2fa/start" class="form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn primary" type="submit">生成密钥</button>
+  </form>
+  {{end}}
+</section>
+
 <script>
 // 邮箱改成可点击编辑：点「修改」把显示切成输入框，保存或取消再切回来。
 // 没有脚本时表单只是收起来，功能本身仍是一张普通表单。

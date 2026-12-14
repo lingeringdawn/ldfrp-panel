@@ -35,6 +35,9 @@ type Server struct {
 	nodes    *store.Nodes
 	traffic  *store.Traffic
 	attempts *store.LoginAttempts
+
+	// pending 存放「密码已过、还差动态码」的登录
+	pending *store.PendingLogins
 	// deployTokens 用于生成与核销节点部署令牌
 	deployTokens *store.DeployTokens
 	// deviceTokens 用于设备绑定
@@ -107,6 +110,7 @@ func New(
 		nodes:        store.NewNodes(db),
 		traffic:      store.NewTraffic(db),
 		attempts:     store.NewLoginAttempts(db),
+		pending:      store.NewPendingLogins(db),
 		deployTokens: store.NewDeployTokens(db),
 		deviceTokens: store.NewDeviceTokens(db),
 		trafficRec:   store.NewTrafficRecorder(db),
@@ -178,6 +182,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /profile", s.requireUser(s.profilePage))
 	s.mux.HandleFunc("POST /profile/password", s.requireUser(s.profilePassword))
 	s.mux.HandleFunc("POST /profile/email", s.requireUser(s.profileEmail))
+
+	// 两步验证：登录第二步，以及个人页的启用/关闭
+	s.mux.HandleFunc("GET /login/2fa", s.login2faPage)
+	s.mux.HandleFunc("POST /login/2fa", s.login2faSubmit)
+	s.mux.HandleFunc("POST /profile/2fa/start", s.requireUser(s.profile2faStart))
+	s.mux.HandleFunc("POST /profile/2fa/enable", s.requireUser(s.profile2faEnable))
+	s.mux.HandleFunc("POST /profile/2fa/disable", s.requireUser(s.profile2faDisable))
 	s.mux.HandleFunc("GET /admin/tunnels", s.requireAdmin(s.adminTunnels))
 
 	// 设备
