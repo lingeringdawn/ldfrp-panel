@@ -125,6 +125,12 @@ func (s *Server) devicePairCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 配对令牌能让任意机器开始接收隧道配置。明文环境下会话可被嗅探，
+	// 拿到它就能把用户流量引到自己的机器上，所以直接不给。
+	if s.pairLocked(w) {
+		return
+	}
+
 	ctx := r.Context()
 	user := userFrom(r)
 
@@ -274,7 +280,26 @@ func (s *Server) deviceUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 在线设备直接下发指令：它的程序就在那儿，没理由让用户复制命令。
+	//
+	// 明文环境下不走这条路：下发的指令会让设备替换自身程序，会话被偷
+	// 就等于拿到远程执行。改为给离线命令，用户自己到机器上跑。
 	dev, _ := s.devices.Find(r.Context(), id)
+
+	if s.insecureLocked() {
+		title, hint := s.fallbackHint(dev)
+
+		base := s.publicURL(r)
+		cmd := "curl -fsSL " + base + "/install-agent.sh | sh -s -- --panel=" + base + " --upgrade"
+
+		q := url.Values{}
+		q.Set("cmd", cmd)
+		q.Set("title", title)
+		q.Set("hint", "当前面板未启用 HTTPS，升级不再实时下发。"+hint+" 执行这条命令会换成新版本，已绑定的隧道不受影响。")
+
+		http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
+
+		return
+	}
 
 	// 先记为「已下发」，设备回报后再更新。状态显示在设备行里。
 	s.commands.set(id, "update", cmdPending, "", s.version)
@@ -341,6 +366,10 @@ func (s *Server) deviceRebind(w http.ResponseWriter, r *http.Request) {
 	if err != nil || dev.UserID != user.ID {
 		http.NotFound(w, r)
 
+		return
+	}
+
+	if s.pairLocked(w) {
 		return
 	}
 
@@ -466,6 +495,26 @@ func (s *Server) deviceUninstall(w http.ResponseWriter, r *http.Request) {
 	dev, err := s.devices.Find(r.Context(), id)
 	if err != nil || dev.UserID != user.ID {
 		http.NotFound(w, r)
+		return
+	}
+
+	if s.insecureLocked() {
+		base := s.publicURL(r)
+
+		cmd := "curl -fsSL " + base + "/uninstall-agent.sh | sh"
+		if dev.Platform != "" && strings.HasPrefix(dev.Platform, "windows") {
+			cmd = `$env:LDFRP_UNINSTALL="1"; irm ` + base + `/uninstall-agent.ps1 | iex`
+		}
+
+		title, hint := s.fallbackHint(dev)
+
+		q := url.Values{}
+		q.Set("cmd", cmd)
+		q.Set("title", title)
+		q.Set("hint", "当前面板未启用 HTTPS，卸载不再实时下发。"+hint+" 执行后会停掉服务、删掉程序和数据目录。")
+
+		http.Redirect(w, r, "/devices?"+q.Encode(), http.StatusSeeOther)
+
 		return
 	}
 

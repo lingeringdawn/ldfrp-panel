@@ -420,6 +420,21 @@ dl.kv dd .inline-edit input {
 }
 .footer .repo:hover { color: var(--primary); }
 
+/* 明文访问的横幅。不显眼就没人看见，但也不能像报错那样刺眼 */
+.warn-bar {
+    background: #fff4e6;
+    color: #8a5300;
+    border-bottom: 1px solid #f2dcc0;
+    padding: 9px 18px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+}
+
+@media (prefers-color-scheme: dark) {
+    .warn-bar { background: #2e2413; color: #f0c070; border-bottom-color: #4a3a1c; }
+}
+
 .footer {
     border-top: 1px solid var(--border);
     padding: 20px 0;

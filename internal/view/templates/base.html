@@ -47,7 +47,14 @@
   </div>
 </header>
 
-<main id="main" class="wrap">
+{{if .InsecureHTTP}}
+  <div class="warn-bar">
+    当前为明文访问。为避免会话被嗅探后直接利用，设备指令改为给出离线命令，管理操作已禁用。
+    在「设置」页填写域名并签发证书后恢复。
+  </div>
+  {{end}}
+
+  <main id="main" class="wrap">
   {{if .FlashOK}}<div class="flash ok" role="status">{{.FlashOK}}</div>{{end}}
   {{if .FlashErr}}<div class="flash err" role="alert">{{.FlashErr}}</div>{{end}}
 
