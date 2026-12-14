@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // 卸载时的本机清理。
@@ -117,15 +118,19 @@ func isUserUnit(unit string) bool {
 
 // stateDir 返回程序使用的数据目录。
 //
-// 不猜：状态文件里记着实际用的路径。拿不到就按约定推一个。
+// 这个值会被 os.RemoveAll 直接删掉，所以不能无条件采信：LDFRP_DATA 是
+// 环境变量，误设成 / 或 /etc 就是一场事故。只接受两类位置——用户主目录
+// 之下的路径，以及安装脚本用的那两个固定系统目录。
+//
+// 对不上就返回空串，卸载流程会跳过删目录这一步，数据留着让用户自己处理。
 func stateDir(self string) string {
-	if dir := os.Getenv("LDFRP_DATA"); dir != "" {
-		return dir
-	}
-
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
+	}
+
+	if dir := os.Getenv("LDFRP_DATA"); dir != "" && allowedDataDir(home, dir) {
+		return dir
 	}
 
 	dir := filepath.Join(home, ".ldfrp")
@@ -136,6 +141,39 @@ func stateDir(self string) string {
 	_ = self
 
 	return ""
+}
+
+// allowedDataDir 判断某个路径是否可以安全地整个删掉。
+func allowedDataDir(home, dir string) bool {
+	clean := filepath.Clean(dir)
+
+	// 安装脚本写死的系统级目录，精确匹配
+	switch clean {
+	case "/var/lib/ldfrp", "/var/lib/ldfrp-agent", "/var/lib/ldfrp-node":
+		return true
+	}
+
+	absHome, err := filepath.Abs(home)
+	if err != nil {
+		return false
+	}
+
+	absDir, err := filepath.Abs(clean)
+	if err != nil {
+		return false
+	}
+
+	rel, err := filepath.Rel(absHome, absDir)
+	if err != nil {
+		return false
+	}
+
+	// 家目录本身和它的父级都不算：. 会把整个 home 删掉
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+
+	return true
 }
 
 // runQuiet 跑一条命令，不管结果。

@@ -103,7 +103,10 @@ func (r *runner) stopLocked() {
 func configKey(spec *Spec, frpUser string) string {
 	h := sha256.New()
 
-	fmt.Fprintf(h, "%s|%s|%d|", spec.Node.Addr, frpUser, spec.Node.BindPort)
+	// FrpToken 必须算进去：节点换令牌后客户端如果认为「配置没变」，
+	// 会继续用旧令牌连，直到下次重启或别的改动碰巧触发重建。
+	// 表现是隧道一直连不上，日志里只有 frp 的 login 失败。
+	fmt.Fprintf(h, "%s|%s|%d|%s|", spec.Node.Addr, frpUser, spec.Node.BindPort, spec.Node.FrpToken)
 
 	// 指纹要覆盖所有会影响 frpc 行为的字段。漏掉一个，改它就等于
 	// 没改——算出来还是旧指纹，frpc 不会重建，新配置永远不生效。
